@@ -153,7 +153,8 @@ def _clusters(rows: list[dict[str, Any]], threshold: float) -> list[list[dict[st
     return clusters
 
 
-def plan(config: ExperienceConfig, data: DataPaths, home: Path = HERMES_HOME, threshold: float = 0.45) -> dict[str, Any]:
+def plan(config: ExperienceConfig, data: DataPaths, home: Path = HERMES_HOME, threshold: float = 0.45,
+         _keep_info: bool = False) -> dict[str, Any]:
     skills_dir = home / "skills"
     refs: list[dict[str, Any]] = []
     meta_roots: dict[str, str] = {}
@@ -197,6 +198,7 @@ def plan(config: ExperienceConfig, data: DataPaths, home: Path = HERMES_HOME, th
             key = rel.parts[3]
             row["hermes_key"] = key
             info = resolve_key(key)
+            row["_info"] = info
             row["action"], row["reason"] = info["action"], info.get("reason", "")
             if info.get("repo"):
                 repo_key = info["repo"]["key"]
@@ -250,7 +252,7 @@ def plan(config: ExperienceConfig, data: DataPaths, home: Path = HERMES_HOME, th
                 continue
             row = {"source": f"memory/projects/{directory.name}/{name}", "scope": "repo", "target": target,
                    "entries": len(memory.parse(path.read_text(encoding="utf-8"))), "chars": path.stat().st_size,
-                   "action": info["action"], "reason": info.get("reason", "")}
+                   "action": info["action"], "reason": info.get("reason", ""), "_info": info}
             if info.get("repo"):
                 row["repo_key"] = info["repo"]["key"]
             mem_rows.append(row)
@@ -274,6 +276,11 @@ def plan(config: ExperienceConfig, data: DataPaths, home: Path = HERMES_HOME, th
 
     for row in refs:
         row.pop("_tokens", None)
+        if not _keep_info:
+            row.pop("_info", None)
+    if not _keep_info:
+        for row in mem_rows:
+            row.pop("_info", None)
     counts: dict[str, int] = defaultdict(int)
     for row in refs:
         counts[f"{row['scope']}:{row['action']}"] += 1
@@ -329,3 +336,271 @@ def render_markdown(result: dict[str, Any]) -> str:
         i = row["items"]
         lines.append(f"| `{row['source']}` | {row['category']} | {i['Procedure']} / {i['Pitfalls']} / {i['Verification']} |")
     return "\n".join(lines) + "\n"
+
+
+# ---------- 合并与拆分输入（由维护模型产出，导入前校验） ----------
+
+def check_method_entry(entry: dict[str, Any]) -> list[str]:
+    """校验一条合并/拆分产出的方法；返回错误列表。"""
+    from sn_experience import contracts
+
+    errors: list[str] = []
+    for key in ("sources", "scope", "category", "topic", "method"):
+        if key not in entry:
+            errors.append(f"缺少字段 {key}")
+    if errors:
+        return errors
+    if entry["scope"] not in {"global", "repo"}:
+        errors.append("scope 只能是 global 或 repo")
+    if entry["category"] not in contracts.CATEGORIES:
+        errors.append(f"未知类别 {entry['category']}")
+    if not methods.TOPIC_RE.match(str(entry["topic"])):
+        errors.append(f"topic 不合法：{entry['topic']!r}")
+    if not isinstance(entry["sources"], list) or not entry["sources"]:
+        errors.append("sources 必须是非空列表")
+    errors += contracts.definition_errors("method", "method", entry["method"])
+    if errors:
+        return errors
+    method = entry["method"]
+    texts = [v for value in method.values() for v in (value if isinstance(value, list) else [value])]
+    if any(re.search(r"^#{1,6}\s", text, re.M) for text in texts):
+        errors.append("字段中含 Markdown 标题行")
+    hit = scanner.scan(json.dumps(method, ensure_ascii=False))
+    if hit:
+        errors.append(f"安全扫描命中：{hit}")
+    if entry["scope"] == "global":
+        if method["basisFiles"]:
+            errors.append("global 方法 basisFiles 必须为空")
+        blob = json.dumps(method, ensure_ascii=False)
+        if _HOME_PATH.search(blob):
+            errors.append("global 方法含本机绝对路径")
+        if re.search(r"internal-domain", blob, re.I):
+            errors.append("global 方法含内网主机")
+    if len(methods.render_body(method)) > methods.MAX_CONTENT - 2000:
+        errors.append("方法正文过长")
+    return errors
+
+
+def load_entries(path: Path) -> list[tuple[str, dict[str, Any]]]:
+    """读取文件或目录下的 *.json；文件内容可为单个对象、对象列表或 {"methods": [...]}。"""
+    files = sorted(path.glob("*.json")) if path.is_dir() else [path]
+    out = []
+    for file in files:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        items = data if isinstance(data, list) else data.get("methods", [data]) if "methods" in data else [data]
+        for i, item in enumerate(items):
+            out.append((f"{file.name}[{i}]", item))
+    return out
+
+
+# ---------- 导入执行 ----------
+
+DEFAULT_DECISIONS = {
+    "accept_relocations": True,     # 原路径不存在但找到同名仓库：按新位置合并
+    "non_git": "archive",           # 非 Git 目录的项目方法与记忆：归档
+    "global_flagged": "sanitize",   # 含私有主机/本机路径的全局方法：脱敏后导入
+    "keep_separate": [],            # 不合并的源文件组（按合并组的源路径列出）
+}
+
+
+def sanitize(text: str, private_hosts: list[str]) -> str:
+    """进入公开仓库前的脱敏：本机绝对路径 → ~/，私有主机 → <内网 Git>。"""
+    text = _HOME_PATH.sub("~/", text)
+    for host in private_hosts:
+        text = re.sub(rf"(?:https?://|ssh://(?:[^@/\s]+@)?|[^@\s/]+@)?{re.escape(host)}", "<内网 Git>", text, flags=re.I)
+    return text
+
+
+def _repo_for(row: dict[str, Any], decisions: dict[str, Any]) -> dict[str, Any] | None:
+    info = row.get("_info") or {}
+    if row["action"] == "import":
+        return info.get("repo")
+    if row["action"] == "decide" and info.get("repo"):
+        reason = info.get("reason", "")
+        if reason.startswith("原路径已不存在") and decisions["accept_relocations"]:
+            return info["repo"]
+        if reason.startswith("非 Git 目录") and decisions["non_git"] == "import":
+            return info["repo"]
+    return None
+
+
+def _safe_topic(topic: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9-]+", "-", topic.lower()).strip("-")[:80]
+    return cleaned or "method"
+
+
+def apply(config: ExperienceConfig, data: DataPaths, *, home: Path = HERMES_HOME, merges: Path | None = None,
+          decisions: dict[str, Any] | None = None, allow_write: bool = False) -> dict[str, Any]:
+    from sn_experience.store import DATA_FILE_MODE, GIT_FILE_MODE, Store, atomic_write, now_iso
+
+    decisions = {**DEFAULT_DECISIONS, **(decisions or {})}
+    result = plan(config, data, home, _keep_info=True)
+    private_hosts = result["summary"]["private_hosts"]
+    rows = {row["source"]: row for row in result["references"]}
+    store = Store(config, data)
+    report: dict[str, Any] = {"methods": [], "memory": [], "skipped": [], "design_input": [], "errors": []}
+    writes: list[tuple[Path, str, bool]] = []  # (path, content, in_git)
+    taken: set[Path] = set()
+    recorded = now_iso()
+
+    def claim(path: Path) -> Path:
+        """同一目标被多个来源占用时追加序号，避免静默覆盖。"""
+        stem, n = path.stem, 2
+        while path in taken:
+            path = path.with_name(f"{stem}-{n}.md")
+            n += 1
+        taken.add(path)
+        return path
+
+    def source_of(rel: str) -> list[dict[str, str]]:
+        return [{"host": "import", "session_id": f"hermes:{rel}"[:200]}]
+
+    # 1. 合并/拆分产出的方法
+    consumed: set[str] = set()
+    entries = load_entries(merges) if merges and merges.exists() else []
+    for name, entry in entries:
+        errors = check_method_entry(entry)
+        if errors:
+            report["errors"].append({"entry": name, "errors": errors})
+            continue
+        sources = [str(src).removeprefix("./") for src in entry["sources"]]
+        repo = None
+        repo_root = None
+        if entry["scope"] == "repo":
+            base = [rows[s] for s in sources if s in rows]
+            repos = {json.dumps(_repo_for(r, decisions), sort_keys=True) for r in base}
+            if len(repos) != 1 or "null" in repos:
+                report["errors"].append({"entry": name, "errors": ["源文件不属于同一个可导入仓库"]})
+                continue
+            repo = json.loads(repos.pop())
+            repo_root = identity.source_root(base[0]["_info"]["source"]) if base[0]["_info"].get("source") else None
+        try:
+            location = methods.locate(config, data, entry["scope"], entry["category"], entry["topic"],
+                                      repo["key"] if repo else None)
+            location = methods.Location(location.scope, location.category, location.path.stem, location.repo_key,
+                                        claim(location.path))
+            method = dict(entry["method"])
+            if repo_root is None:
+                method["basisFiles"] = []
+            else:
+                method["basisFiles"] = [p for p in method["basisFiles"] if (repo_root / p).is_file()]
+            content = methods.build(method, location, repo=repo, repo_root=repo_root,
+                                    sources=[s for rel in sources for s in source_of(rel)], recorded_at=recorded)
+        except (methods.MethodError, ValueError) as exc:
+            report["errors"].append({"entry": name, "errors": [str(exc)]})
+            continue
+        consumed.update(sources)
+        in_git = location.scope == "global" and config.categories[location.category].entry_status == "active"
+        writes.append((location.path, content, in_git))
+        report["methods"].append({"target": location.target, "from": sources, "kind": "merged"})
+
+    keep_separate = {s for group in decisions["keep_separate"] for s in group}
+    # 2. 其余方法原样导入
+    for rel, row in rows.items():
+        if rel in consumed:
+            continue
+        if row["action"] == "design-doc":
+            report["design_input"].append(rel)
+            continue
+        is_global = row["scope"] == "global"
+        if is_global and row["action"] == "decide" and decisions["global_flagged"] != "sanitize":
+            report["skipped"].append({"source": rel, "reason": "全局方法待决定"})
+            continue
+        repo = None if is_global else _repo_for(row, decisions)
+        if not is_global and repo is None:
+            report["skipped"].append({"source": rel, "reason": row.get("reason") or "无可导入仓库"})
+            continue
+        if row.get("cluster") and rel not in keep_separate:
+            report["skipped"].append({"source": rel, "reason": f"合并组 {row['cluster']} 缺少合并产出"})
+            continue
+        content = (home / "skills" / rel).read_text(encoding="utf-8")
+        meta = _legacy_meta(content) or {}
+        _, body = methods.parse(content)
+        if is_global:
+            body = sanitize(body, private_hosts)
+        hit = scanner.scan(body)
+        if hit:
+            report["skipped"].append({"source": rel, "reason": f"安全扫描命中 {hit}"})
+            continue
+        location = methods.locate(config, data, row["scope"], row["category"], _safe_topic(row["topic"]),
+                                  repo["key"] if repo else None)
+        path = claim(location.path)
+        location = methods.Location(location.scope, location.category, path.stem, location.repo_key, path)
+        basis = [b for b in meta.get("basis", []) if not is_global and isinstance(b, dict)
+                 and set(b) == {"path", "hash"} and re.fullmatch(r"[a-f0-9]{64}", str(b["hash"]))]
+        metadata = {
+            "schema_version": "MethodMetadata/v1", "category": location.category, "topic": location.topic,
+            "scope": location.scope, "repo": repo, "basis": basis, "body_hash": methods.sha256(body),
+            "recorded_at": meta.get("recordedAt") if re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+Z", str(meta.get("recordedAt", ""))) else recorded,
+            "sources": source_of(rel),
+        }
+        try:
+            new = methods.compose(metadata, body)
+        except methods.MethodError as exc:
+            report["errors"].append({"entry": rel, "errors": [str(exc)]})
+            continue
+        in_git = is_global and config.categories[location.category].entry_status == "active"
+        writes.append((location.path, new, in_git))
+        report["methods"].append({"target": location.target, "from": [rel], "kind": "imported"})
+
+    # 3. 记忆：同一新仓库的多个旧 key 合并，逐条扫描
+    merged_mem: dict[tuple[str, str, str | None], list[memory.Entry]] = defaultdict(list)
+    for row in result["memory"]:
+        repo = None
+        if row["scope"] == "repo":
+            info = row.get("_info") or {}
+            repo = _repo_for({"action": row["action"], "_info": info}, decisions)
+            if repo is None:
+                report["skipped"].append({"source": row["source"], "reason": row.get("reason") or "无可导入仓库"})
+                continue
+        entries = memory.parse((home / row["source"]).read_text(encoding="utf-8"))
+        bucket = merged_mem[(row["scope"], row["target"], repo["key"] if repo else None)]
+        seen = {" ".join(e.text.split()) for e in bucket}
+        for entry in entries:
+            hit = scanner.scan(entry.text)
+            if hit:
+                report["skipped"].append({"source": row["source"], "reason": f"条目安全扫描命中 {hit}",
+                                          "preview": entry.text[:40]})
+                continue
+            if " ".join(entry.text.split()) not in seen:
+                bucket.append(entry)
+                seen.add(" ".join(entry.text.split()))
+    for (scope, target, repo_key), entries in sorted(merged_mem.items(), key=lambda kv: str(kv[0])):
+        path = data.memory_file(scope, target, repo_key)
+        writes.append((path, memory.render(entries), False))
+        report["memory"].append({"target": store.memory_target(scope, target, repo_key), "entries": len(entries)})
+
+    # 4. 冲突检查与写入
+    existing = [str(path) for path, content, _ in writes if path.exists() and path.read_text(encoding="utf-8") != content]
+    report["summary"] = {
+        "methods": len(report["methods"]), "merged": sum(1 for m in report["methods"] if m["kind"] == "merged"),
+        "memory_files": len(report["memory"]), "memory_entries": sum(m["entries"] for m in report["memory"]),
+        "skipped": len(report["skipped"]), "design_input": len(report["design_input"]),
+        "errors": len(report["errors"]), "existing_conflicts": len(existing),
+        "git_files": sum(1 for _, _, g in writes if g),
+    }
+    report["existing_conflicts"] = existing
+    if not allow_write:
+        report["status"] = "preview"
+        return report
+    if report["errors"] or existing:
+        report["status"] = "blocked"
+        return report
+    data.ensure()
+    with store.locked(["import:hermes"]):
+        for path, content, in_git in writes:
+            if in_git:
+                atomic_write(path, content, mode=GIT_FILE_MODE, dir_mode=0o755)
+            else:
+                if not data.contains(path):
+                    raise ValueError(f"拒绝写到数据目录之外：{path}")
+                atomic_write(path, content, mode=DATA_FILE_MODE)
+        design_dir = data.archive / "design-input"
+        for rel in report["design_input"]:
+            atomic_write(design_dir / rel.replace("/", "__"), (home / "skills" / rel).read_text(encoding="utf-8"),
+                         mode=DATA_FILE_MODE)
+        report["documents_indexed"] = store.reindex()
+        report["status"] = "complete"
+        atomic_write(data.archive / f"hermes-import-{recorded.replace(':', '')}.json",
+                     json.dumps(report, ensure_ascii=False, indent=2) + "\n", mode=DATA_FILE_MODE)
+    return report

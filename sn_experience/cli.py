@@ -150,10 +150,28 @@ def _cmd_methods_index(args: argparse.Namespace) -> int:
 
 def _cmd_import_hermes(args: argparse.Namespace) -> int:
     from sn_experience import importer
-    if not args.plan:
-        _print({"status": "error", "errors": ["当前只支持 --plan；导入执行在清单审阅后提供"]})
-        return 2
+    if args.check:
+        report = []
+        for name, entry in importer.load_entries(Path(args.check)):
+            errors = importer.check_method_entry(entry)
+            report.append({"entry": name, "topic": entry.get("topic"), "status": "OK" if not errors else "INVALID",
+                           "errors": errors})
+        _print(report)
+        return 0 if all(r["status"] == "OK" for r in report) else 1
     store = _store()
+    if args.apply:
+        decisions = _read_json(args.decisions) if args.decisions else None
+        report = importer.apply(store.config, store.data, home=Path(args.home).expanduser(),
+                                merges=Path(args.merges) if args.merges else None, decisions=decisions,
+                                allow_write=args.allow_write)
+        if args.out:
+            Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        _print({"status": report["status"], "summary": report["summary"], "errors": report["errors"][:10],
+                "out": args.out})
+        return 0 if report["status"] in {"preview", "complete"} else 1
+    if not args.plan:
+        _print({"status": "error", "errors": ["需要 --plan、--apply 或 --check"]})
+        return 2
     result = importer.plan(store.config, store.data, Path(args.home).expanduser())
     if args.out:
         Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -161,6 +179,18 @@ def _cmd_import_hermes(args: argparse.Namespace) -> int:
         Path(args.markdown).write_text(importer.render_markdown(result), encoding="utf-8")
     _print({"status": "ok", "summary": result["summary"], "out": args.out, "markdown": args.markdown})
     return 0
+
+
+def _cmd_project(args: argparse.Namespace) -> int:
+    from sn_experience import projection
+    rows = projection.plan(contracts.load_config())
+    conflicts = [r for r in rows if r["action"] == "conflict"]
+    if args.allow_write and not conflicts:
+        projection.apply(rows)
+    status = "conflict" if conflicts else ("ok" if args.allow_write else "preview")
+    _print({"status": status, "changes": [r for r in rows if r["action"] != "ok"],
+            "unchanged": sum(1 for r in rows if r["action"] == "ok")})
+    return 0 if not conflicts else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -203,10 +233,18 @@ def build_parser() -> argparse.ArgumentParser:
     mi = sub.add_parser("methods-index", help="生成或检查 skills/*/references/methods/INDEX.md")
     mi.add_argument("--check", action="store_true")
     mi.set_defaults(func=_cmd_methods_index)
+    pro = sub.add_parser("project", help="把 skills/* 软链投影到各工具的用户级目录；无 --allow-write 时只预览")
+    pro.add_argument("--allow-write", action="store_true")
+    pro.set_defaults(func=_cmd_project)
     imp = sub.add_parser("import-hermes", help="生成 pi-hermes-memory 迁移清单（只读）")
     imp.add_argument("--plan", action="store_true", help="只生成清单，不写入")
+    imp.add_argument("--check", help="校验合并/拆分产出的方法 JSON（文件或目录）")
+    imp.add_argument("--apply", action="store_true", help="按决策导入；无 --allow-write 时只预览")
+    imp.add_argument("--merges", help="合并/拆分产出目录")
+    imp.add_argument("--decisions", help="决策 JSON（缺省为 importer.DEFAULT_DECISIONS）")
+    imp.add_argument("--allow-write", action="store_true")
     imp.add_argument("--home", default="~/.pi/agent/pi-hermes-memory")
-    imp.add_argument("--out", help="清单 JSON 输出路径")
+    imp.add_argument("--out", help="清单或导入报告 JSON 输出路径")
     imp.add_argument("--markdown", help="清单 Markdown 输出路径")
     imp.set_defaults(func=_cmd_import_hermes)
     return parser

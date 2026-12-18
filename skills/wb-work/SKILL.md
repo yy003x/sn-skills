@@ -96,6 +96,7 @@ progress receipt，把批次作为恢复和观测边界，而不是人工确认�
 - 验证选择与报告：`references/validation.md`。
 - 多任务批次、receipt 与安全恢复：`references/batch-execution.md`。
 - 准备、追问、授权延续与精简反馈的行为用例：`references/interaction-cases.json`。
+- 跨工具沉淀的经验方法：`references/methods/INDEX.md`，按 When to Use 只读取相关条目；方法是经验参考，不改变本 Skill 的流程契约。环境中有 `sn-experience` 时，可用 `sn-experience search --query <关键词> --cwd <仓库>` 检索当前仓库的方法与记忆。
 
 ## Model Stage
 

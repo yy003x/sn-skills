@@ -25,6 +25,7 @@ LAYOUT = (
     "state",
     "index",
     "locks",
+    "archive",
 )
 
 
@@ -71,6 +72,11 @@ class DataPaths:
     @property
     def index_db(self) -> Path:
         return self.root / "index" / "experience.db"
+
+    @property
+    def archive(self) -> Path:
+        """迁移快照等只读归档。"""
+        return self.root / "archive"
 
     @property
     def locks(self) -> Path:

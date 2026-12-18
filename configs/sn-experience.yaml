@@ -60,3 +60,11 @@ specialists:
   wb-git: operations
   wb-instruction: documentation
   wb-naming: planning
+
+# 用户级投影：skills/<name> 以软链投影到这些目录，供各工具发现（已核对各工具发现路径）。
+#   ~/.agents/skills：Pi（同时读 ~/.pi/agent/skills）、Codex（同时读 ~/.codex/skills）
+#   ~/.claude/skills：Claude Code、OpenCode
+# 每个工具只经由一个目录发现，避免重复加载；已存在的非本仓库条目不覆盖。
+projection_roots:
+  - "~/.agents/skills"
+  - "~/.claude/skills"

@@ -56,6 +56,7 @@ Host 可以施加更窄的安全输出策略，但不能把它变成本 Skill �
 - 整理 evidence、claim map，区分事实/推断/未知项时，读取 `references/evidence-contract.md`。
 - 生成最终报告、evidence brief 或 design input brief 时，读取 `references/report-contract.md`。
 - 选择 quick/standard/deep 预算和降级条件时，读取 `references/depth-policy.md`。
+- 跨工具沉淀的经验方法：`references/methods/INDEX.md`，按 When to Use 只读取相关条目；方法是经验参考，不改变本 Skill 的流程契约。环境中有 `sn-experience` 时，可用 `sn-experience search --query <关键词> --cwd <仓库>` 检索当前仓库的方法与记忆。
 
 ## 执行流程
 

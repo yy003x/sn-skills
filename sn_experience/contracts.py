@@ -117,6 +117,7 @@ class ExperienceConfig:
     global_methods_dir: str
     categories: dict[str, Category]
     specialists: dict[str, str]
+    projection_roots: tuple[str, ...] = ()
 
     def category_for_entry(self, entry: str) -> str | None:
         for category in self.categories.values():
@@ -172,7 +173,11 @@ def load_config(path: Path = CONFIG_PATH) -> ExperienceConfig:
         raise ContractError(f"{path}: data_root 必须是非空字符串")
     if not isinstance(methods_dir, str) or "/" in methods_dir or methods_dir in {"", ".", ".."}:
         raise ContractError(f"{path}: global_methods_dir 必须是单级目录名")
-    return ExperienceConfig(data_root, methods_dir, categories, {str(k): str(v) for k, v in specialists.items()})
+    roots = raw.get("projection_roots") or []
+    if not isinstance(roots, list) or not all(isinstance(r, str) and r.strip() for r in roots):
+        raise ContractError(f"{path}: projection_roots 必须是非空字符串列表")
+    return ExperienceConfig(data_root, methods_dir, categories, {str(k): str(v) for k, v in specialists.items()},
+                            tuple(roots))
 
 
 def config_problems(config: ExperienceConfig) -> list[str]:

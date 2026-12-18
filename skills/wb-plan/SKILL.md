@@ -211,6 +211,7 @@ Host、Tool/Skill 和复用边界见
 - forward-test 场景：
   [references/evaluation-cases.json](references/evaluation-cases.json)。
 - 输出起点：[assets/plan-template.md](assets/plan-template.md)。
+- 跨工具沉淀的经验方法：[references/methods/INDEX.md](references/methods/INDEX.md)，按 When to Use 只读取相关条目；方法是经验参考，不改变本 Skill 的流程契约。环境中有 `sn-experience` 时，可用 `sn-experience search --query <关键词> --cwd <仓库>` 检索当前仓库的方法与记忆。
 
 ## Artifact 校验
 

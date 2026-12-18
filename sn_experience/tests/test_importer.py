@@ -49,13 +49,14 @@ class ImporterTest(unittest.TestCase):
             "hermes-operations/references/safe-restart.md": _ref(None, "安全重启"),
             "hermes-governance/references/classification.md": _ref(None, "分类"),
         }
+        titles = ["发布回读核验", "并发锁迁移步骤"]
         for index, clone in enumerate(self.clones):
             root = str((clone / ".git").resolve())
             key = importer.hermes_key(root)
-            meta = {"version": 1, "title": f"项目方法{index}", "description": "d", "scope": "project",
+            meta = {"version": 1, "title": titles[index], "description": "d", "scope": "project",
                     "project": {"name": clone.name, "key": key, "root": root}, "basis": [], "bodyHash": "0" * 64,
                     "recordedAt": "2026-11-01T00:00:00Z"}
-            files[f"hermes-engineering/references/projects/{key}/method-{index}.md"] = _ref(meta, f"项目方法{index}")
+            files[f"hermes-engineering/references/projects/{key}/method-{index}.md"] = _ref(meta, titles[index])
         files["hermes-investigation/references/projects/gone-0123456789ab/x.md"] = _ref(None, "已删除仓库")
         for rel, text in files.items():
             (skills / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +85,39 @@ class ImporterTest(unittest.TestCase):
                       [sorted(c) for c in result["clusters"]])
         self.assertEqual(result["memory"][0]["entries"], 2)
         self.assertIn("## 合并组", importer.render_markdown(result))
+
+    def test_apply_writes_sanitized_methods_memory_and_index(self) -> None:
+        for c in self.config.categories.values():
+            if c.entry_status == "active":
+                c.source.mkdir(parents=True, exist_ok=True)
+        data = paths.data_paths(self.config)
+        merges = Path(self.tmp.name) / "merges"
+        merges.mkdir()
+        merged = {"sources": ["hermes-engineering/references/scoped-change-validation.md",
+                              "hermes-engineering/references/scoped-change-checks.md"],
+                  "scope": "global", "category": "engineering", "topic": "scoped-change-validation",
+                  "method": {"title": "受限修改与分层验证", "description": "d", "whenToUse": "改动后",
+                             "whenNotToUse": "全量验收", "preconditions": ["p"], "steps": ["s"], "pitfalls": ["x"],
+                             "verification": ["v"], "evidence": ["e"], "basisFiles": []}}
+        (merges / "cluster-1.json").write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
+        preview = importer.apply(self.config, data, home=self.home, merges=merges)
+        self.assertEqual(preview["status"], "preview")
+        self.assertFalse(data.root.exists())
+        report = importer.apply(self.config, data, home=self.home, merges=merges, allow_write=True)
+        self.assertEqual(report["status"], "complete", report["errors"])
+        git_dir = self.config.categories["engineering"].source / "references" / "methods"
+        self.assertTrue((git_dir / "scoped-change-validation.md").is_file())
+        self.assertFalse((git_dir / "scoped-change-checks.md").exists())  # 已被合并产出替代
+        private = (git_dir / "private-host.md").read_text(encoding="utf-8")
+        self.assertNotIn("git.corp.example", private)
+        self.assertIn("<内网 Git>", private)
+        self.assertIn("scoped-change-validation.md", (git_dir / "INDEX.md").read_text(encoding="utf-8"))
+        repo_methods = list((data.root / "methods" / "repos").glob("*/engineering/*.md"))
+        self.assertEqual(sorted(p.name for p in repo_methods), ["method-0.md", "method-1.md"])
+        self.assertTrue((data.root / "methods" / "staging" / "operations" / "safe-restart.md").is_file())
+        self.assertEqual(len(list((data.archive / "design-input").iterdir())), 2)
+        self.assertTrue(data.memory_file("global", "user").is_file())
+        self.assertGreater(report["documents_indexed"], 0)
 
 
 if __name__ == "__main__":

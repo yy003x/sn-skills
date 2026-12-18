@@ -152,6 +152,7 @@ Host 明确选择 `--host-executor host|subagent|headless` 记录实际执行面
 - health 写入协议：`references/health.md`；业务 prompt：`references/health-prompt.md`。
 - 自然语言 Stage 选择：`references/stage-routing-guide.md`。
 - diagnose 的假设竞争、因果证据与结论门禁：`references/causal-evidence-gates.md`。
+- 跨工具沉淀的经验方法：`references/methods/INDEX.md`，按 When to Use 只读取相关条目；方法是经验参考，不改变本 Skill 的流程契约。环境中有 `sn-experience` 时，可用 `sn-experience search --query <关键词> --cwd <仓库>` 检索当前仓库的方法与记忆。
 
 这些引用全部位于当前 skill 目录，按 `SKILL.md` 的相对路径读取。
 
