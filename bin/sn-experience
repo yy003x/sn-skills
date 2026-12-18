@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# sn-experience 的仓库内入口：使用本仓库 .venv，不依赖安装。
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$ROOT/.venv/bin/python"
+if [[ ! -x "$PY" ]]; then
+  echo "sn-experience: 缺少 $ROOT/.venv，先运行 make setup" >&2
+  exit 2
+fi
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m sn_experience "$@"
