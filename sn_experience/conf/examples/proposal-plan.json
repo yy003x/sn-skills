@@ -1,0 +1,34 @@
+{
+  "schema_version": "ProposalPlan/v1",
+  "changes": [
+    {
+      "kind": "memory",
+      "target": "user",
+      "scope": "global",
+      "operations": [{"action": "add", "content": "改代码后优先运行受影响的定向测试，不默认全量。", "category": "preference"}],
+      "evidence": ["msg-1"]
+    },
+    {
+      "kind": "method",
+      "category": "engineering",
+      "scope": "repo",
+      "topic": "scoped-test-after-change",
+      "method": {
+        "title": "改动后的定向验证",
+        "description": "根据改动文件选择受影响测试并运行。",
+        "whenToUse": "完成局部代码修改后。",
+        "whenNotToUse": "用户明确要求全量验收或发布前。",
+        "preconditions": ["改动文件已确定"],
+        "steps": ["列出改动文件", "定位对应测试", "运行并记录结果"],
+        "pitfalls": ["不要用无关失败冒充本轮回归"],
+        "verification": ["测试输出可回读"],
+        "evidence": ["msg-3 显示 3 passed"],
+        "basisFiles": ["src/app.py"]
+      },
+      "expected_hash": "missing",
+      "evidence": ["msg-2", "msg-3"]
+    }
+  ],
+  "deferred": false,
+  "notes": "示例"
+}

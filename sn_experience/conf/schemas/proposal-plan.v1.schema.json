@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sn-experience/proposal-plan.v1",
+  "title": "ProposalPlan/v1",
+  "description": "维护模型输出的结构化提案（快层）。只能修改记忆与方法 reference，不能修改 SKILL.md 正文、规则、权限或代码；SKILL.md 升级走 sn-training 慢层。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "changes", "deferred", "notes"],
+  "properties": {
+    "schema_version": {"const": "ProposalPlan/v1"},
+    "changes": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {"oneOf": [{"$ref": "#/$defs/memory_change"}, {"$ref": "#/$defs/method_change"}]}
+    },
+    "deferred": {"type": "boolean", "description": "已识别候选但依据、范围不足或冲突未消解；true 时 changes 必须为空。"},
+    "notes": {"type": "string", "maxLength": 1500}
+  },
+  "allOf": [
+    {"if": {"properties": {"deferred": {"const": true}}}, "then": {"properties": {"changes": {"maxItems": 0}}}}
+  ],
+  "$defs": {
+    "evidence_refs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {"type": "string", "minLength": 1, "maxLength": 128},
+      "description": "引用 EvidenceBatch.records[].id。"
+    },
+    "text": {"type": "string", "minLength": 1, "maxLength": 40000},
+    "memory_operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action"],
+      "properties": {
+        "action": {"enum": ["add", "replace", "remove", "dedupe"]},
+        "content": {"$ref": "#/$defs/text"},
+        "old_text": {"$ref": "#/$defs/text"},
+        "entry": {"type": "integer", "minimum": 0},
+        "category": {"enum": ["failure", "correction", "insight", "preference", "convention", "tool-quirk"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"action": {"const": "add"}}}, "then": {"required": ["content"]}},
+        {"if": {"properties": {"action": {"const": "replace"}}}, "then": {"required": ["content"], "anyOf": [{"required": ["entry"]}, {"required": ["old_text"]}]}},
+        {"if": {"properties": {"action": {"enum": ["remove", "dedupe"]}}}, "then": {"anyOf": [{"required": ["entry"]}, {"required": ["old_text"]}]}}
+      ]
+    },
+    "memory_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "target", "scope", "operations", "evidence"],
+      "properties": {
+        "kind": {"const": "memory"},
+        "target": {"enum": ["user", "memory", "failure"], "description": "user 仅可由强认定 direct-user 证据支持。"},
+        "scope": {"enum": ["global", "repo"]},
+        "operations": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/memory_operation"}},
+        "evidence": {"$ref": "#/$defs/evidence_refs"}
+      },
+      "allOf": [
+        {"if": {"properties": {"target": {"const": "user"}}}, "then": {"properties": {"scope": {"const": "global"}}}}
+      ]
+    },
+    "method_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "category", "scope", "method", "expected_hash", "evidence"],
+      "properties": {
+        "kind": {"const": "method"},
+        "category": {"$ref": "method.v1#/$defs/category"},
+        "scope": {"enum": ["global", "repo"]},
+        "topic": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$", "description": "新方法的稳定主题；更新既有方法用 path。"},
+        "path": {"type": "string", "maxLength": 300, "description": "既有方法相对路径（由 snapshot 提供）。"},
+        "method": {"$ref": "method.v1#/$defs/method"},
+        "expected_hash": {
+          "type": "string",
+          "pattern": "^(missing|[a-f0-9]{64})$",
+          "description": "新建为 missing，更新为 snapshot 读到的 hash；不一致即 CONFLICT。"
+        },
+        "evidence": {"$ref": "#/$defs/evidence_refs"}
+      },
+      "oneOf": [
+        {"required": ["topic"], "not": {"required": ["path"]}},
+        {"required": ["path"], "not": {"required": ["topic"]}}
+      ]
+    }
+  }
+}

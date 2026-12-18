@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sn-experience/evidence-batch.v1",
+  "title": "EvidenceBatch/v1",
+  "description": "宿主无关的会话证据批次。各宿主适配器把原生会话转换为本格式后交给 sn-experience；不保存原始 transcript。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "host", "session", "repo", "cursor", "records"],
+  "properties": {
+    "schema_version": {"const": "EvidenceBatch/v1"},
+    "host": {"enum": ["pi", "claude", "codex", "opencode"]},
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "cwd"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 200},
+        "source_ref": {"type": "string", "maxLength": 1000, "description": "宿主会话文件或 thread 引用，仅用于回溯，不复制正文。"},
+        "branch_leaf": {"type": ["string", "null"], "maxLength": 200, "description": "树形会话（Pi）的活动分支叶节点。"},
+        "cwd": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "started_at": {"type": "string", "format": "date-time"},
+        "child": {"type": "boolean", "default": false, "description": "子代理或临时复盘会话；true 时不进入自动维护。"}
+      }
+    },
+    "repo": {"$ref": "#/$defs/repo_identity"},
+    "cursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {"type": ["string", "null"], "maxLength": 200},
+        "to": {"type": "string", "minLength": 1, "maxLength": 200}
+      }
+    },
+    "settled": {"type": "boolean", "description": "会话最后一条为助手正常停止；false 时只登记不学习。"},
+    "records": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {"$ref": "#/$defs/record"}
+    }
+  },
+  "$defs": {
+    "repo_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "source"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "source": {"enum": ["git-remote", "git-common-dir", "path", "none"]},
+        "remote": {"type": ["string", "null"], "maxLength": 500}
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "kind", "attestation", "text", "complete"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "role": {"enum": ["user", "assistant", "tool"]},
+        "kind": {"enum": ["direct-user", "historical-unverified", "assistant-claim", "tool-observation"]},
+        "attestation": {
+          "enum": ["host-extension", "hook-hash", "host-log", "none"],
+          "description": "direct-user 的认定来源：Pi 扩展标记、Claude UserPromptSubmit 哈希为强认定；host-log 为宿主日志自报，弱认定。"
+        },
+        "text": {"type": "string", "maxLength": 40000},
+        "complete": {"type": "boolean"},
+        "offset": {"type": "integer", "minimum": 0},
+        "excluded": {"enum": ["sensitive", "injection", "oversize"], "description": "正文被排除时的原因；此时 text 为占位说明。"},
+        "paths": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 4096}},
+        "tool": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "is_error"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1, "maxLength": 200},
+            "is_error": {"type": "boolean"}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "direct-user"}}},
+          "then": {"properties": {"role": {"const": "user"}, "attestation": {"enum": ["host-extension", "hook-hash", "host-log"]}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "tool-observation"}}},
+          "then": {"required": ["tool"], "properties": {"role": {"const": "tool"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "assistant-claim"}}},
+          "then": {"properties": {"role": {"const": "assistant"}}}
+        }
+      ]
+    }
+  }
+}

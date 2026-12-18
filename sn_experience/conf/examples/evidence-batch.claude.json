@@ -1,0 +1,20 @@
+{
+  "schema_version": "EvidenceBatch/v1",
+  "host": "claude",
+  "session": {
+    "id": "5f1c2c1e-0000-4000-8000-000000000001",
+    "source_ref": "~/.claude/projects/<project>/<session>.jsonl",
+    "cwd": "/work/example-repo",
+    "started_at": "2026-12-18T09:00:00Z",
+    "child": false
+  },
+  "repo": {"key": "example-repo-0123456789ab", "name": "example-repo", "source": "git-remote", "remote": "git.example.com/team/example-repo"},
+  "cursor": {"from": null, "to": "msg-4"},
+  "settled": true,
+  "records": [
+    {"id": "msg-1", "role": "user", "kind": "direct-user", "attestation": "hook-hash", "text": "以后改完代码都先跑定向测试，不要直接跑全量。", "complete": true},
+    {"id": "msg-2", "role": "assistant", "kind": "assistant-claim", "attestation": "none", "text": "好的，我先运行受影响的测试。", "complete": true, "paths": ["src/app.py"]},
+    {"id": "msg-3", "role": "tool", "kind": "tool-observation", "attestation": "none", "text": "3 passed", "complete": true, "tool": {"name": "Bash", "is_error": false}},
+    {"id": "msg-4", "role": "assistant", "kind": "assistant-claim", "attestation": "none", "text": "定向测试通过。", "complete": true}
+  ]
+}

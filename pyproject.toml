@@ -1,0 +1,22 @@
+[project]
+name = "sn-skills"
+version = "0.1.0"
+description = "跨 AI 工具共用的 wb Skill 与经验沉淀底座"
+requires-python = ">=3.11"
+dependencies = [
+  "PyYAML>=6,<7",
+  "jsonschema>=4.20,<5",
+]
+
+[project.scripts]
+sn-experience = "sn_experience.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["sn_experience*"]
+
+[tool.setuptools.package-data]
+sn_experience = ["conf/**/*.json"]

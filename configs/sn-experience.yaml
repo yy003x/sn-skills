@@ -1,0 +1,62 @@
+# 用途：sn-experience 经验分类与 wb Skill 入口的映射，以及用户级数据根默认值。
+# owner：sn_experience；读取统一经 sn_experience.contracts.load_config，不直接解析本文件。
+
+# 用户级数据根：仓库方法、记忆、证据库、回执、队列。不进 Git。
+# ~/.sn 归 sn-runtime；其 experience/ 子目录归本项目。
+# 优先级：SN_EXPERIENCE_HOME（完整目录）> SN_CLI_HOME/experience > <data_root>/experience。
+data_root: "~/.sn"
+
+# 全局方法进 Git：写入 <entry source>/references/<global_methods_dir>/<topic>.md。
+global_methods_dir: methods
+
+# 七个经验类别是宿主无关的固定分类；每类恰好一个主入口接收自动沉淀的方法。
+# entry_status: active = Source 已存在；planned = Source 尚未创建，创建前该类方法只落用户级暂存区。
+categories:
+  planning:
+    entry: wb-plan
+    source: skills/wb-plan
+    entry_status: active
+    hermes_legacy: hermes-planning
+    summary: 需求、讨论、决策、设计与计划
+  research:
+    entry: wb-research
+    source: skills/wb-research
+    entry_status: active
+    hermes_legacy: hermes-research
+    summary: 外部资料、来源核验与证据整理
+  engineering:
+    entry: wb-work
+    source: skills/wb-work
+    entry_status: active
+    hermes_legacy: hermes-engineering
+    summary: 实现、集成、并发与验证
+  investigation:
+    entry: wb-repo
+    source: skills/wb-repo
+    entry_status: active
+    hermes_legacy: hermes-investigation
+    summary: 审查、排查、复现与影响分析
+  documentation:
+    entry: wb-docs
+    source: skills/wb-docs
+    entry_status: planned
+    hermes_legacy: hermes-documentation
+    summary: 文档、知识表达与内容发布方法
+  operations:
+    entry: wb-ops
+    source: skills/wb-ops
+    entry_status: planned
+    hermes_legacy: hermes-operations
+    summary: 执行、交付、运行与恢复
+  governance:
+    entry: sn-learning
+    source: skills/sn-learning
+    entry_status: planned
+    hermes_legacy: hermes-governance
+    summary: 经验分类、维护、合并与复用边界
+
+# 专项 Skill：保留独立的流程契约，不直接接收自动方法；相关方法归入所属类别主入口。
+specialists:
+  wb-git: operations
+  wb-instruction: documentation
+  wb-naming: planning

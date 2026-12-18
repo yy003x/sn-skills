@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sn-experience/write-receipt.v1",
+  "title": "WriteReceipt/v1",
+  "description": "一次提案发布的回执。正文已写但索引未同步为 needs-sync；版本不符为 conflict；恢复时按回执续行，不重新调用模型。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "status", "created_at", "updated_at", "source", "units"],
+  "properties": {
+    "schema_version": {"const": "WriteReceipt/v1"},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$"},
+    "status": {"enum": ["applying", "needs-sync", "conflict", "complete", "failed"]},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"},
+    "dry_run": {"type": "boolean", "default": false},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "session_id", "cursor_to"],
+      "properties": {
+        "host": {"enum": ["pi", "claude", "codex", "opencode", "import"]},
+        "session_id": {"type": "string", "minLength": 1, "maxLength": 200},
+        "cursor_to": {"type": "string", "minLength": 1, "maxLength": 200},
+        "repo_key": {"type": ["string", "null"]}
+      }
+    },
+    "model": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "transport": {"enum": ["sn-model", "host"]},
+        "model": {"type": "string", "maxLength": 200},
+        "input_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "output_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "receipt_ref": {"type": ["string", "null"], "maxLength": 1000}
+      }
+    },
+    "units": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "status", "expected_hash"],
+        "properties": {
+          "target": {"type": "string", "minLength": 1, "maxLength": 500, "description": "逻辑目标，如 memory:global:user 或 method:repo:engineering/<topic>.md。"},
+          "status": {"enum": ["pending", "published", "synced", "conflict", "skipped"]},
+          "expected_hash": {"type": "string", "pattern": "^(missing|[a-f0-9]{64})$"},
+          "result_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+          "reason": {"type": "string", "maxLength": 1000}
+        }
+      }
+    },
+    "notes": {"type": "string", "maxLength": 1500}
+  }
+}
