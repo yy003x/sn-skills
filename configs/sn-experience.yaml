@@ -11,6 +11,7 @@ global_methods_dir: methods
 
 # 七个经验类别是宿主无关的固定分类；每类恰好一个主入口接收自动沉淀的方法。
 # entry_status: active = Source 已存在；planned = Source 尚未创建，创建前该类方法只落用户级暂存区。
+# hermes_legacy：可选，仅供一次性迁移 sn_experience/migrations/hermes.py 使用；hermes 退役后可删除。
 categories:
   planning:
     entry: wb-plan

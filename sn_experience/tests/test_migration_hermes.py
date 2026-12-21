@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from sn_experience import contracts, importer, paths
+from sn_experience import contracts, paths
+from sn_experience.migrations import hermes as importer
 
 
 def _ref(meta: dict | None, title: str) -> str:
@@ -65,7 +66,7 @@ class ImporterTest(unittest.TestCase):
         (self.home / "memory" / "global" / "USER.md").write_text("a <!-- created=x, last=x -->\n§\nb\n", encoding="utf-8")
 
     def test_hermes_key_matches_legacy_algorithm(self) -> None:
-        self.assertEqual(importer.hermes_key("/Users/u/mycode/prd-split-agent/.git")[:16], "prd-split-agent-")
+        self.assertEqual(importer.hermes_key("/Users/<user>/mycode/prd-split-agent/.git")[:16], "prd-split-agent-")
         self.assertRegex(importer.hermes_key("/x/a b"), r"^a-b-[0-9a-f]{12}$")
 
     def test_plan_routes_every_reference(self) -> None:

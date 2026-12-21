@@ -1,6 +1,8 @@
-"""pi-hermes-memory → sn-experience 迁移清单（只读）。
+"""pi-hermes-memory → sn-experience 一次性迁移（已于 2026-12 完成，见 docs/ROADMAP.md）。
 
-产出每篇方法、每个记忆文件、每份 hermes SKILL.md 正文的去向，供人工审阅后再执行导入：
+保留用于从归档快照重新导入个别条目；引擎运行路径不依赖本模块。
+
+plan 只读，产出每篇方法、每个记忆文件、每份 hermes SKILL.md 正文的去向，供人工审阅后再执行导入：
 - 全局方法 → 主入口 references/methods/（planned 入口进暂存区）；含私有主机或本机路径的标记待决定；
 - 项目方法 → 按 Git 远端重新计算的仓库 key；临时目录与已不存在的路径只归档；
 - governance 与 hermes 自身机制的 reference → sn-experience 设计文档，不作为方法导入；
@@ -31,7 +33,7 @@ SELF_TOPICS = frozenset({
 PUBLIC_HOSTS = frozenset({"github.com", "gitlab.com", "bitbucket.org", "npmjs.com", "www.npmjs.com", "pypi.org"})
 _TEMP_ROOTS = ("/tmp/", "/private/tmp/", "/private/var/folders/", "/var/folders/")
 _TEMP_NAME = re.compile(r"-test-[A-Za-z0-9]{6}$|installed-session")
-_HOME_PATH = re.compile(r"/Users/[^/\s]+/|/home/[^/\s]+/")
+_HOME_PATH = scanner.HOME_PATH
 _HOST = re.compile(r"\b((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[/:])", re.I)
 _LEGACY = "<!-- hermes-method "
 
@@ -340,8 +342,8 @@ def render_markdown(result: dict[str, Any]) -> str:
 
 # ---------- 合并与拆分输入（由维护模型产出，导入前校验） ----------
 
-def check_method_entry(entry: dict[str, Any]) -> list[str]:
-    """校验一条合并/拆分产出的方法；返回错误列表。"""
+def check_method_entry(entry: dict[str, Any], private_terms: tuple[str, ...] = ()) -> list[str]:
+    """校验一条合并/拆分产出的方法；返回错误列表。private_terms 为本机私有词表。"""
     from sn_experience import contracts
 
     errors: list[str] = []
@@ -371,11 +373,9 @@ def check_method_entry(entry: dict[str, Any]) -> list[str]:
     if entry["scope"] == "global":
         if method["basisFiles"]:
             errors.append("global 方法 basisFiles 必须为空")
-        blob = json.dumps(method, ensure_ascii=False)
-        if _HOME_PATH.search(blob):
-            errors.append("global 方法含本机绝对路径")
-        if re.search(r"internal-domain", blob, re.I):
-            errors.append("global 方法含内网主机")
+        hit = scanner.scan_public(json.dumps(method, ensure_ascii=False), private_terms)
+        if hit:
+            errors.append(f"global 方法未通过公开发布检查：{hit}")
     if len(methods.render_body(method)) > methods.MAX_CONTENT - 2000:
         errors.append("方法正文过长")
     return errors
@@ -459,7 +459,7 @@ def apply(config: ExperienceConfig, data: DataPaths, *, home: Path = HERMES_HOME
     consumed: set[str] = set()
     entries = load_entries(merges) if merges and merges.exists() else []
     for name, entry in entries:
-        errors = check_method_entry(entry)
+        errors = check_method_entry(entry, store.private_terms)
         if errors:
             report["errors"].append({"entry": name, "errors": errors})
             continue

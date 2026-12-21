@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from sn_experience import contracts, identity, index, memory, methods
+from sn_experience import contracts, identity, index, memory, methods, scanner
 from sn_experience.contracts import ContractError, ExperienceConfig
 from sn_experience.paths import DataPaths, make_dir
 
@@ -78,6 +78,7 @@ class Store:
     def __init__(self, config: ExperienceConfig, data: DataPaths) -> None:
         self.config = config
         self.data = data
+        self.private_terms = scanner.load_terms(data.private_terms)
 
     # ---------- 基础 ----------
 
@@ -187,10 +188,10 @@ class Store:
                 in_git = scope == "global" and self.config.categories[category].entry_status == "active"
 
                 def compute(current: str | None, change: dict[str, Any] = change,
-                            location: methods.Location = location) -> str:
+                            location: methods.Location = location, in_git: bool = in_git) -> str:
                     return methods.build(change["method"], location, repo=repo if location.scope == "repo" else None,
                                          repo_root=repo_root, sources=[source], recorded_at=recorded_at,
-                                         previous=current)
+                                         previous=current, public=in_git, private_terms=self.private_terms)
 
                 units.append(Unit(location.target, location.path, change["expected_hash"], compute, in_git,
                                   location.target, category=category if in_git else None))

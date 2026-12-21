@@ -164,7 +164,9 @@ def basis_hash(repo_root: Path, relative: str) -> str:
 
 
 def build(method: dict[str, Any], location: Location, *, repo: dict[str, Any] | None, repo_root: Path | None,
-          sources: list[dict[str, str]], recorded_at: str, previous: str | None = None) -> str:
+          sources: list[dict[str, str]], recorded_at: str, previous: str | None = None,
+          public: bool = False, private_terms: tuple[str, ...] = ()) -> str:
+    """public=True 表示结果写入公开 Git（Skill Source），额外按 scanner.scan_public 检查。"""
     errors = contracts.definition_errors("method", "method", method)
     if errors:
         raise MethodError(f"方法字段无效：{errors[0]}")
@@ -193,7 +195,12 @@ def build(method: dict[str, Any], location: Location, *, repo: dict[str, Any] | 
         "scope": location.scope, "repo": repo if location.scope == "repo" else None, "basis": basis,
         "body_hash": sha256(body), "recorded_at": recorded_at, "sources": merged[:MAX_SOURCES],
     }
-    return compose(metadata, body)
+    content = compose(metadata, body)
+    if public:
+        hit = scanner.scan_public(content, private_terms)
+        if hit:
+            raise MethodError(f"方法将进入公开仓库，未通过发布检查：{hit}")
+    return content
 
 
 def inspect(content: str, *, repo_root: Path | None = None) -> dict[str, Any]:

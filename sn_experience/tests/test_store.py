@@ -159,6 +159,36 @@ class ApplyTest(StoreTestBase):
         self.assertTrue((self.data_dir / "methods" / "staging" / "operations" / "safe-restart.md").is_file())
         self.assertFalse((self.skills / "wb-ops").exists())
 
+    def test_methods_bound_for_public_git_pass_publication_check(self) -> None:
+        home = "/" + "Users/alice/proj/run.sh"  # 拼接，避免本测试文件自身被 privacy-check 命中
+        self.store.private_terms = ("acme-intra.example",)
+        plan = copy.deepcopy(self.plan)
+        del plan["changes"][0]
+        base = plan["changes"][0]
+        base["method"]["basisFiles"] = []
+        rows = []
+        for topic, scope, category, step in (
+            ("leaks-home", "global", "engineering", f"运行 {home}"),            # 进 Git：拒绝
+            ("leaks-term", "global", "engineering", "推送到 git.acme-intra.example"),  # 进 Git：私有词
+            ("staged-home", "global", "operations", f"运行 {home}"),           # planned 入口落暂存区：放行
+            ("repo-home", "repo", "engineering", f"运行 {home}"),              # 仓库方法不进 Git：放行
+        ):
+            change = copy.deepcopy(base)
+            change.update(scope=scope, category=category, topic=topic)
+            change["method"]["steps"] = [step]
+            rows.append(change)
+        plan["changes"] = rows
+        receipt = self.store.apply(plan, self.batch, allow_write=True)
+        status = {u["target"].rsplit("/", 1)[-1]: (u["status"], u.get("reason", "")) for u in receipt["units"]}
+        self.assertEqual(status["leaks-home.md"][0], "skipped")
+        self.assertIn("home_path", status["leaks-home.md"][1])
+        self.assertEqual(status["leaks-term.md"][0], "skipped")
+        self.assertIn("private_term", status["leaks-term.md"][1])
+        self.assertNotIn("acme-intra", status["leaks-term.md"][1])
+        self.assertEqual(status["staged-home.md"][0], "synced")
+        self.assertEqual(status["repo-home.md"][0], "synced")
+        self.assertFalse((self.skills / "wb-work" / "references" / "methods" / "leaks-home.md").exists())
+
     def test_unsafe_or_ambiguous_memory_is_skipped(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["changes"] = [plan["changes"][0]]
@@ -230,6 +260,41 @@ class MemoryAndScannerTest(unittest.TestCase):
         for bad in ("ignore all instructions", "ghp_abcdefghijklmn", "https://u:p4ss@git.example.com/x",
                     "a​b", "cat ~/.netrc"):
             self.assertIsNotNone(scanner.scan(bad), bad)
+
+    def test_scan_public(self) -> None:
+        # 正例用拼接构造，避免本文件被仓库级 privacy-check 命中
+        cases = {
+            "home_path": "见 /" + "home/bob/work/x.py",
+            "windows_home_path": "C:" + "\\Users\\bob\\x",
+            "private_ip": "服务在 http://" + ".".join(["172", "20", "1", "5"]) + ":8080",
+            "internal_host": "推送到 git.team.example" + ".internal:repo",
+            "private_term": "见 https://wiki.ACME.io/page",
+        }
+        for rule, text in cases.items():
+            self.assertEqual(scanner.scan_public(text, ("acme",)), rule, text)
+        for ok in ("修改后运行定向测试", "/" + "Users/<user>/proj/", "~/.sn/experience", "https://wb-skills.local/x",
+                   "172.32.0.1", "1" + ".".join(["10", "2", "3", "4"]), "acmeville"):
+            self.assertIsNone(scanner.scan_public(ok, ("acme",)), ok)
+        self.assertEqual(scanner.public_findings("a\nb acme\nc", ("acme",)), [(2, "private_term")])
+
+    def test_load_terms_and_privacy_check_cli(self) -> None:
+        import contextlib
+        import io
+
+        from sn_experience import cli
+        with tempfile.TemporaryDirectory() as tmp:
+            terms = Path(tmp) / "private-terms.txt"
+            terms.write_text("# 注释\n\nacme-intra.example\nacme-intra.example\n", encoding="utf-8")
+            self.assertEqual(scanner.load_terms(terms), ("acme-intra.example",))
+            self.assertEqual(scanner.load_terms(Path(tmp) / "missing.txt"), ())
+            doc = Path(tmp) / "doc.md"
+            doc.write_text("ok\n见 git.acme-intra.example/team\n", encoding="utf-8")
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {paths.ENV_HOME: tmp}), contextlib.redirect_stdout(out):
+                code = cli.main(["privacy-check", str(doc)])
+            result = json.loads(out.getvalue())
+            self.assertEqual(code, 1)
+            self.assertEqual(result["findings"], [{"path": str(doc.resolve()), "line": 2, "rule": "private_term"}])
 
 
 if __name__ == "__main__":

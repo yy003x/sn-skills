@@ -82,6 +82,11 @@ class DataPaths:
     def locks(self) -> Path:
         return self.root / "locks"
 
+    @property
+    def private_terms(self) -> Path:
+        """本机私有词表（内网域名、人名等），用于公开发布检查；只在本机，不进 Git。"""
+        return self.root / "private-terms.txt"
+
     def missing(self) -> list[str]:
         return [rel for rel in LAYOUT if not (self.root / rel).is_dir()]
 

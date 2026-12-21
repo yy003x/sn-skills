@@ -107,8 +107,8 @@ class Category:
     entry: str
     source: Path
     entry_status: str
-    hermes_legacy: str
     summary: str
+    hermes_legacy: str | None = None  # 仅供 migrations.hermes 使用；hermes 退役后可从配置删除
 
 
 @dataclass(frozen=True)
@@ -148,10 +148,10 @@ def load_config(path: Path = CONFIG_PATH) -> ExperienceConfig:
                 entry=str(item["entry"]),
                 source=REPO_ROOT / str(item["source"]),
                 entry_status=str(item["entry_status"]),
-                hermes_legacy=str(item["hermes_legacy"]),
                 summary=str(item["summary"]),
+                hermes_legacy=str(item["hermes_legacy"]) if item.get("hermes_legacy") else None,
             )
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, AttributeError) as exc:
             raise ContractError(f"{path}: categories.{cid} 缺少字段 {exc}") from exc
         if category.entry_status not in {"active", "planned"}:
             raise ContractError(f"{path}: categories.{cid}.entry_status 只能是 active 或 planned")
