@@ -13,6 +13,8 @@ sn-experience（原名 sn-skills）是一个**和 AI 工具配合的协作层**�
 - **不替换、不修改工具自带的机制**：不关闭、不导入、不写入工具自带的记忆（Claude 自动记忆、Codex memories、
   OpenCode home_memory、Pi 会话记忆）；不改写 AGENTS.md / CLAUDE.md；只通过工具提供的钩子注入一小段说明。
 - **失败开放**：sn-experience 未安装、出错或超时，工具照常工作；钩子不阻断会话。
+- **最底层、无依赖**：sn-experience 不依赖任何其它仓库（代码、环境变量、配置都不引用）；sn-runtime、sn-workbench、
+  各工具适配层只依赖它的公开入口（CLI、MCP、契约）。需要模型时调用用户配置的外部命令（D11）。
 
 ## 2. 内容与归属
 
@@ -29,7 +31,7 @@ sn-experience（原名 sn-skills）是一个**和 AI 工具配合的协作层**�
 | 个人方法：从会话总结的可复用方法，按七类经验归类 | 个人 | `methods/personal/<category>/` | 自动沉淀；模型主动保存 | Skill 运行时按需检索 |
 | 工作区笔记：工作区记忆、工作区方法、会话记录 | 个人 | `workspaces/<key>/` | 钩子事件整理；自动沉淀；模型主动保存 | 按需检索 |
 
-数据目录：`${SN_EXPERIENCE_HOME:-${SN_CLI_HOME:-~/.sn}/experience}`，权限 0700/0600。
+数据目录：`${SN_EXPERIENCE_HOME:-~/.sn/experience}`，权限 0700/0600；位置不随其它项目的环境变量变化。
 
 **核心规则：自动流程只写个人部分，从不写 Git。** 某条个人方法对所有人都有用时，由本人用 `promote` 预览、
 通过发布检查、审阅后写入公共部分，再自行提交。不要求每条个人方法都提升。
@@ -146,7 +148,7 @@ build-skills、agents-md）；Pi（安装包内 `docs/extensions.md`、`packages
 ### 7.4 自动沉淀（第二期）
 
 - 钩子只入队（`inbox/`），后台 `drain` 合批、去重；先用便宜模型判断"有无值得沉淀的内容"，有才生成 ProposalPlan。
-- 模型调用走 `sn-cli call`（直接调用 API、不带工具、不触发钩子），不用 `claude -p` / `codex exec`，避免触发自身钩子造成递归。
+- 模型调用走用户配置的外部命令（约定：stdin 输入提示与输出 schema，stdout 输出 JSON），本项目不内置模型或 Runtime 依赖；未配置时不自动学习。该命令须直接调用 API、不带工具、不触发钩子（例如 `sn-cli call <profile>`），不能用 `claude -p` / `codex exec`，避免触发自身钩子造成递归。
 - snapshot 按证据检索裁剪，不整份交给模型。
 - 只写个人部分：个人记忆、个人方法、工作区记忆与方法。
 
@@ -189,9 +191,10 @@ build-skills、agents-md）；Pi（安装包内 `docs/extensions.md`、`packages
 | D5 | 注入最小化，正文按需查询 | 用户 | 笔记不直接加载到上下文 |
 | D6 | 引擎是唯一业务实现，适配层只转发事件 | 规划 | 四个工具一套逻辑，适配层易维护 |
 | D7 | 证据来自钩子事件，不解析会话记录文件 | 规划 | Claude、Codex 声明会话记录格式不稳定 |
-| D8 | 后台模型调用用 `sn-cli call` | 规划 | 避免触发自身钩子的递归 |
+| D8 | 后台模型调用须直接调用 API、不触发钩子（由 D11 的外部命令实现） | 规划 | 避免触发自身钩子的递归 |
 | D9 | Skill 发现沿用用户级投影，不放进插件 | 规划 | 避免插件命名空间改变 Skill 名称 |
 | D10 | 保留 7 个 wb-*；方法类别中的文档、运行两类归 wb-work，治理类不设 Skill、由引擎承担；hermes-* 不改名，随 hermes 退役 | 用户 | 个人方法不需要挂在 Skill 下，只有公开方法需要安放位置；不为分类新增 Skill |
+| D11 | sn-experience 是最底层仓库，不依赖任何仓库；模型调用经用户配置的外部命令 | 用户 | 只允许别人依赖它，底座可独立安装、独立演进 |
 
 ## 12. 待验证与风险
 

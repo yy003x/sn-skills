@@ -24,8 +24,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     _print({
         "status": "ok" if not problems else "attention",
         "data_root": str(data.root),
-        "data_root_source": next((name for name in (paths.ENV_HOME, paths.ENV_SN_HOME) if os.environ.get(name)),
-                                 "configs/sn-experience.yaml"),
+        "data_root_source": paths.ENV_HOME if os.environ.get(paths.ENV_HOME) else "configs/sn-experience.yaml",
         "missing_dirs": data.missing(),
         "private_terms": len(scanner.load_terms(data.private_terms)),
         "schemas": sorted(contracts.SCHEMAS),

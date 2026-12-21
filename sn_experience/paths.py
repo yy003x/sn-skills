@@ -12,7 +12,6 @@ from pathlib import Path
 from sn_experience.contracts import ExperienceConfig, load_config
 
 ENV_HOME = "SN_EXPERIENCE_HOME"
-ENV_SN_HOME = "SN_CLI_HOME"
 MEMORY_FILES = {"user": "user.md", "memory": "memory.md", "failure": "failures.md"}
 EXPERIENCE_DIR = "experience"
 LAYOUT = (
@@ -114,16 +113,15 @@ def _segment(value: str) -> str:
 
 
 def data_paths(config: ExperienceConfig | None = None) -> DataPaths:
-    """SN_EXPERIENCE_HOME 直接指定数据目录；否则为 ${SN_CLI_HOME:-<data_root>}/experience。
+    """SN_EXPERIENCE_HOME 直接指定数据目录；否则为 <data_root>/experience（默认 ~/.sn/experience）。
 
-    ~/.sn 归 sn-runtime 所有，其中 experience/ 子目录登记为本项目 owner，sn-runtime 不读写。
+    本项目是最底层仓库，不读取其它项目的环境变量或配置；~/.sn/experience 的位置不随任何调用方变化。
     """
     explicit = os.environ.get(ENV_HOME)
     if explicit:
         root = Path(explicit).expanduser()
     else:
-        base = os.environ.get(ENV_SN_HOME) or (config or load_config()).data_root
-        root = Path(base).expanduser() / EXPERIENCE_DIR
+        root = Path((config or load_config()).data_root).expanduser() / EXPERIENCE_DIR
     if not root.is_absolute():
         raise ValueError(f"数据目录必须是绝对路径或 ~ 开头：{root}")
     return DataPaths(root)

@@ -168,6 +168,22 @@ class DataPathTest(unittest.TestCase):
         self.assertEqual(data.missing(), [])
         self.assertEqual(oct(data.inbox.stat().st_mode & 0o777), "0o700")
 
+    def test_data_root_ignores_other_projects_env(self) -> None:
+        """最底层仓库：数据目录只由 SN_EXPERIENCE_HOME 或本项目配置决定，不跟随 sn-runtime 的 SN_CLI_HOME。"""
+        saved = {name: os.environ.get(name) for name in (paths.ENV_HOME, "SN_CLI_HOME")}
+        try:
+            os.environ.pop(paths.ENV_HOME, None)
+            os.environ["SN_CLI_HOME"] = self.tmp.name
+            config = contracts.load_config()
+            expected = Path(config.data_root).expanduser() / paths.EXPERIENCE_DIR
+            self.assertEqual(paths.data_paths(config).root, expected)
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
     def test_init_preview_does_not_write(self) -> None:
         self.assertEqual(cli.main(["init"]), 0)
         self.assertEqual(list(Path(self.tmp.name).iterdir()), [])

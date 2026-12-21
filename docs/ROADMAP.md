@@ -13,14 +13,15 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| 本仓库（原名 sn-skills）：wb-* Skill、`sn_experience` 引擎、schema、CLI | ✅ | 提交 14f1fd7、9f755df；`make test` 128 条通过 |
-| hermes 数据导入 | ✅ | 提交 2b65997；215 篇方法（46 篇全局进 Git），770 条记忆，0 错误 0 冲突；报告在 `~/.sn/experience/archive/hermes-import-*.json` |
+| 本仓库（原名 sn-skills）：wb-* Skill、`sn_experience` 引擎、schema、CLI | ✅ | 提交 d0cd4d7、06c8e5a；`make test` 128 条通过 |
+| hermes 数据导入 | ✅ | 提交 2cada78；215 篇方法（46 篇全局进 Git），770 条记忆，0 错误 0 冲突；报告在 `~/.sn/experience/archive/hermes-import-*.json` |
 | hermes 冻结 | ✅ | `~/.pi/agent/pi-hermes-memory/policy.json`：`reviewEnabled=false`、`memoryOverflowStrategy=reject`；快照 `~/.sn/experience/archive/hermes-*.tar.gz` |
 | 用户级投影 | ✅ | `sn-experience project --allow-write`：`~/.agents/skills`、`~/.claude/skills` 各 7 个软链；Codex 经 `codex debug prompt-input` 实测可见，Pi / OpenCode 仅按源码核实发现目录 |
 | sn-runtime 仓库改名 | ✅ | GitHub `yy003x/runtime` → `yy003x/sn-runtime`，本地 remote 已更新 |
-| sn-runtime 文件改动 | ⏳ 未提交 | 7 个文件替换仓库地址 + `AGENTS.md` 登记 `experience/` 归 sn-skills（需改为 sn-experience）；`go build ./...` 与 cli/application 测试通过。提交与推送（同时推 GitHub 与内网 GitLab）需用户确认 |
-| 仓库骨架整理 | ✅ | 提交 0d4f37e、a30b516、fc5c4bd：清除工作区中的内网信息并加发布检查（`scanner.scan_public`、`privacy-check`）；迁移代码移入 `sn_experience/migrations/`，`hermes_legacy` 改为可选；Skill 目录规范测试；Skill 测试改用独立解释器；`make install`；CI。`make test` 132 条通过 |
-| 项目更名 | ✅ | sn-skills → sn-experience（与 CLI、包名、数据目录同名）；GitHub 仓库同步改名。远端：内网 GitLab 为主（拉取与推送），GitHub 只做同步推送 |
+| sn-runtime 收尾 | ✅ | 提交 584c1ba（仓库地址与 experience 目录归属）、6364eeb（归属改为 sn-experience，声明依赖方向），已推送 GitHub 与内网 GitLab |
+| 仓库骨架整理 | ✅ | 提交 a69b67c、8c94b65、72f4f50：清除工作区中的内网信息并加发布检查（`scanner.scan_public`、`privacy-check`）；迁移代码移入 `sn_experience/migrations/`，`hermes_legacy` 改为可选；Skill 目录规范测试；Skill 测试改用独立解释器；`make install`；CI。`make test` 132 条通过 |
+| 项目更名 | ✅ | sn-skills → sn-experience（与 CLI、包名、数据目录同名）；GitHub 仓库同步改名。远端：内网 GitLab 为主（拉取与推送），GitHub 只做同步推送；提交 8db3919 |
+| 清除历史中的内网信息 | ✅ | 2026-12-21 改写全部历史（提交号已全部更新），所有历史版本与提交说明中内网域名、内网地址为 0；最新版本内容不变，已强制推送两个远端 |
 | 跨工具协作层设计 | ✅ 已确认 | `docs/DESIGN.md`；四个工具的接入点按本机 Claude Code 2.1.352、Codex 0.179.0、Pi 1.10.0、OpenCode 2.4.1 核对 |
 
 **关键缺口：还没有任何工具接入 sn-experience。** 只能手动 `sn-experience search` 检索。第一期完成后各工具能检索、主动保存并记录工作区会话；第二期完成后才自动沉淀。
@@ -28,7 +29,7 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 ## 已定决策（不要重新讨论）
 
 - 定位为协作层：不读写、不关闭工具自带记忆（Claude 自动记忆、Codex memories、OpenCode home_memory、Pi 会话记忆），不改 AGENTS.md / CLAUDE.md，只经钩子注入短文本；sn-experience 不可用时工具照常工作（DESIGN D1）。
-- 内容分**公共部分**（本仓库 Git：Skill 与经审阅的公共方法）和**个人部分**（`${SN_CLI_HOME:-~/.sn}/experience/`：个人记忆、个人方法、工作区笔记）。自动流程只写个人部分，从不写 Git；公共方法只经 `promote` 由本人审阅后进 Git（DESIGN D3，取代原「自动沉淀的全局方法直写 Git」）。
+- 内容分**公共部分**（本仓库 Git：Skill 与经审阅的公共方法）和**个人部分**（`~/.sn/experience/`：个人记忆、个人方法、工作区笔记）。自动流程只写个人部分，从不写 Git；公共方法只经 `promote` 由本人审阅后进 Git（DESIGN D3，取代原「自动沉淀的全局方法直写 Git」）。
 - 工作区 = 会话启动目录的物理路径；目录内的仓库与 worktree 统一记录；取代按 Git 远端计算的仓库身份（DESIGN D2）。
 - 注入最小化：会话开始只注入说明、可查内容的条数与固定指令，正文按需查询（DESIGN D5）。
 - 证据与会话记录来自钩子事件，不解析会话记录文件；Codex 用钩子（Stop 等），不用已被占用的 `notify`（DESIGN D7）。
@@ -41,13 +42,14 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 - sn-model、sn-create-skill、sn-knowledge、sn-rules、sn-lifecycle、sn-cli-ops、sn-subagent 不变。
 - ProposalPlan 只能改记忆和方法，不能改 SKILL.md；写入走 CAS + 原子写 + 回读 + 幂等回执（见 `sn_experience/store.py`）。
 - 适配层统一调用 PATH 上的 `sn-experience`（`make install`，即 `uv tool install --editable`），不硬编码仓库路径；钩子脚本保持一行转调。
-- 钩子不同步调用模型；后台模型调用走 `sn-cli call`，不用 `claude -p` / `codex exec`（DESIGN D8）。
+- sn-experience 是最底层仓库，不依赖任何仓库：不引用其它项目的代码、环境变量与配置，数据目录不跟随 `SN_CLI_HOME`；只允许别人依赖它的公开入口（DESIGN D11）。
+- 钩子不同步调用模型；后台模型调用经用户配置的外部命令（直接调用 API、不触发钩子，如 `sn-cli call`），不用 `claude -p` / `codex exec`；未配置时不自动学习（DESIGN D8、D11）。
 - 写入公开 Git 的内容必须通过发布检查（通用规则 + 本机 `private-terms.txt`）；仓库文件由 `make test` 中的 `privacy-check` 兜底。
 
 ## 待办（按顺序）
 
-### 0. 收尾 sn-runtime（等用户确认）
-- 在 `~/.sn/source/sn-runtime` 做一个本地提交，包含上述 8 个文件，并把 `AGENTS.md` 中的 sn-skills 改为 sn-experience；用户同意后推送。
+### 0. 收尾 sn-runtime ✅
+- 已完成，见「当前状态」。
 
 ### 1. 第一期：能读、能记（不产生模型费用）
 设计依据：`docs/DESIGN.md` §3–§7.3。开始前先用 `wb-plan` 出第一期执行计划，确认后再实施。
@@ -71,7 +73,7 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
   - `sn-experience drain`：异步消费 inbox，合批、去重；先用便宜模型门控「本批有无值得学的内容」，有才调用 `propose`。
 - `sn-experience propose`：调用 `snapshot` 取现状，经模型生成 ProposalPlan，再走 `validate` → `apply`；只写个人部分。
 - snapshot 按证据检索裁剪，不整份交给模型。实测全量 snapshot 约 179KB（281 条记忆、58 篇方法，2026-12-19）。
-- 模型调用走 `sn-cli call <api-profile-id>`，不直接读 `~/.sn` 的 Runtime 状态；prompt 与输出 schema 放在本仓库。
+- 模型调用经用户配置的外部命令（数据目录中配置；stdin 输入提示与输出 schema，stdout 输出 JSON）；prompt 与输出 schema 放在本仓库，不依赖 sn-runtime 或其它仓库（DESIGN D11）。
 - 亲手输入认定：Pi 用 `input.source`；Claude 过滤 UserPromptSubmit 中的定时任务、子代理回报与其它会话消息；Codex 以 UserPromptSubmit 为准（先实测是否混入非本人输入）；OpenCode 区分 user 与 synthetic。
 - hermes 退役：Pi 改用 `adapters/pi`，移除 hermes 安装来源（安装来源见 `~/.pi/agent/settings.json`）；正在运行的 Pi 会话需重启。
 - 验收：用固定事件做端到端测试（预览、`--allow-write`、重复执行幂等、冲突回执、重复 enqueue 幂等、drain 中断后续行）。

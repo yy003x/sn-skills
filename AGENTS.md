@@ -8,15 +8,15 @@ sn-experience（原名 sn-skills）是 Pi、Claude Code、Codex、OpenCode 共�
 - `sn_experience/`：经验沉淀底层（契约、存储、检索、学习快层）。各工具只把会话转换成 `EvidenceBatch/v1` 交给它。一次性迁移代码在 `sn_experience/migrations/`，引擎运行路径不依赖它。
 - `adapters/`（P2 起）：各工具适配层，只做生命周期触发、标记用户直接输入和上下文注入，不实现存储与学习。
 
-模型执行通过 sn-runtime 的公开入口 `sn-cli` 调用。sn-workbench 只作为使用方读取已安装的 wb-*，不持有其 Source。
+**依赖方向**：sn-experience 是最底层仓库，不依赖任何其它仓库（代码、环境变量、配置都不引用）；sn-runtime、sn-workbench、各工具适配层等只能依赖它的公开入口（CLI、MCP、契约）。需要模型时通过用户配置的外部命令调用，不内置对 sn-runtime 的依赖（DESIGN D11）。sn-workbench 只作为使用方读取已安装的 wb-*，不持有其 Source。
 
 目标设计见 `docs/DESIGN.md`（跨工具协作层：公共部分 / 个人部分、工作区笔记、各工具接入点）；剩余落地计划与交接状态见 `docs/ROADMAP.md`。接手后续工作前先读这两份，完成一项就更新 ROADMAP。
 
 ## 数据归属
 
 - 公共方法位于 `skills/<entry>/references/methods/`，进 Git，只经本人审阅（`promote`）更新；自动流程只写个人部分（数据目录），从不写 Git。过渡期：第一期实施前现有 `apply` 仍会把 global 方法写进 Git，不要对真实数据执行 global 范围的 `apply --allow-write`。
-- 仓库方法、记忆、证据队列、回执、检索库位于 `${SN_CLI_HOME:-~/.sn}/experience`（`SN_EXPERIENCE_HOME` 可整体覆盖），不进 Git。
-- `~/.sn` 归 sn-runtime；本项目只读写其中的 `experience/` 子目录，不触碰其它内容。
+- 仓库方法、记忆、证据队列、回执、检索库位于 `~/.sn/experience`（`SN_EXPERIENCE_HOME` 可整体覆盖），不进 Git。
+- 本项目只读写 `~/.sn/experience/`，不触碰 `~/.sn` 下其它目录（属于其它项目）。
 - 本仓库公开：进 Git 的内容不得含本机绝对路径、内网主机、凭据或人名。具体的内网域名、人名等登记在本机数据目录的 `private-terms.txt`（每行一个词，不进 Git）；写入 Skill Source 的方法与 `privacy-check` 都按它和通用规则拦截。
 
 ## Skill 约束

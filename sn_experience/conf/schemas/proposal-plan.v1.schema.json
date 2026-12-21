@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "sn-experience/proposal-plan.v1",
   "title": "ProposalPlan/v1",
-  "description": "维护模型输出的结构化提案（快层）。只能修改记忆与方法 reference，不能修改 SKILL.md 正文、规则、权限或代码；SKILL.md 升级走 sn-training 慢层。",
+  "description": "维护模型输出的结构化提案（快层）。只能修改记忆与方法 reference，不能修改 SKILL.md 正文、规则、权限或代码；SKILL.md 升级走慢层评测与人工审阅。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "changes", "deferred", "notes"],

@@ -30,7 +30,7 @@ planned 入口创建前，其全局方法暂存在数据目录的 `methods/stagi
 ## 数据落点
 
 - 全局方法：`skills/<entry>/references/methods/<topic>.md` + 生成的 `INDEX.md`，进 Git。
-- 仓库方法、记忆、回执、检索库：`${SN_CLI_HOME:-~/.sn}/experience`（`SN_EXPERIENCE_HOME` 可整体覆盖），不进 Git。
+- 仓库方法、记忆、回执、检索库：`~/.sn/experience`（`SN_EXPERIENCE_HOME` 可整体覆盖），不进 Git。
 - 仓库身份按规范化 Git 远端计算：同一远端的不同 clone、worktree 共享经验。
 - 本机私有词表：数据目录下的 `private-terms.txt`（内网域名、人名等，每行一个），不进 Git。
 

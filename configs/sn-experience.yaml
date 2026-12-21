@@ -2,8 +2,8 @@
 # owner：sn_experience；读取统一经 sn_experience.contracts.load_config，不直接解析本文件。
 
 # 用户级数据根：仓库方法、记忆、证据库、回执、队列。不进 Git。
-# ~/.sn 归 sn-runtime；其 experience/ 子目录归本项目。
-# 优先级：SN_EXPERIENCE_HOME（完整目录）> SN_CLI_HOME/experience > <data_root>/experience。
+# 本项目只使用 <data_root>/experience，不读取其它项目的环境变量；~/.sn 下其它目录与本项目无关。
+# 优先级：SN_EXPERIENCE_HOME（完整目录）> <data_root>/experience。
 data_root: "~/.sn"
 
 # 全局方法进 Git：写入 <entry source>/references/<global_methods_dir>/<topic>.md。
