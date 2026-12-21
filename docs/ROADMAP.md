@@ -35,7 +35,9 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 - 命名 wb-*；sn-* 不进宿主发现，wb-* 做用户级投影，投影只写 `~/.agents/skills`（Pi、Codex 读）和 `~/.claude/skills`（Claude、OpenCode 读）；Skill 不放进插件（DESIGN D9）。
 - `~/.sn/experience/` 归本项目；sn-runtime 不读写、不清理、不迁移它。
 - hermes 由 `adapters/pi` 薄扩展接替，所有业务逻辑在 sn-experience；hermes-* 7 个 Skill 退役，数据已导入并归档。
-- sn-learning 为治理入口，sn-training 为慢层；sn-finalize 被取代（第二期 Claude 接入后退役）；sn-memory 代码并入引擎、Skill 退役。
+- Skill 清单（DESIGN D10）：保留 7 个 wb-*，不新建 wb-docs、wb-ops 与治理 Skill。方法的文档、运行两类归 wb-work；治理类不设 Skill 入口，由 sn-experience 命令（promote、维护）与慢层承担；专项 Skill（如 wb-git）可经本人审阅存放公共方法。配置在第一期 v2 调整，删除未建的入口 wb-docs、wb-ops、sn-learning。
+- hermes-* 不改名，第一期完成、hermes 退役时一并移除。
+- sn-learning 不再是经验入口，与 sn-training（慢层）一起改为调用 sn-experience；sn-finalize 被取代（第二期 Claude 接入后退役）；sn-memory 代码并入引擎、Skill 退役。
 - sn-model、sn-create-skill、sn-knowledge、sn-rules、sn-lifecycle、sn-cli-ops、sn-subagent 不变。
 - ProposalPlan 只能改记忆和方法，不能改 SKILL.md；写入走 CAS + 原子写 + 回读 + 幂等回执（见 `sn_experience/store.py`）。
 - 适配层统一调用 PATH 上的 `sn-experience`（`make install`，即 `uv tool install --editable`），不硬编码仓库路径；钩子脚本保持一行转调。
@@ -56,6 +58,11 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 - MCP 服务 `sn-experience mcp`：检索、读取、记住、保存方法、工作区记录（DESIGN §7.2）。
 - 适配层：`adapters/agent-plugin`（Claude Code 与 Codex 共用）、`adapters/pi`、`adapters/opencode`；附安装说明。hermes 在第二期前保持冻结。
 - 各 wb-* 的 SKILL.md 人工补一句可选指引：sn 工具可用时先查本人偏好与相关个人方法。
+- 方法归位（2026-12-21 已定，写 Git 的部分须过发布检查并经本人审阅）：
+  - 暂存区 12 篇：`git-fast-forward-recovery`、`git-merge-preserve-local-commits`、`recover-managed-git-worktree-changes` → wb-git 公共方法；`execution-and-delivery` → wb-work 公共方法；`project-agents-template-and-generation` 改写为不依赖 `/hermes agents` 的按需方法，连同 hermes 包里的 `project-agents.template.md`、`project-agents.workflow.md` 迁入 wb-work（只在用户明确要求时生成或优化 AGENTS.md）；其余 7 篇转个人方法。
+  - hermes 7 份 SKILL.md 正文（导入时标为待拆分，原文在归档快照）：documentation 要点整理成 wb-work 的一篇方法；operations 要点并入 `execution-and-delivery`；governance 正文与 3 篇方法只作设计参考（已在 `archive/design-input/`）；planning、research、engineering、investigation 四份逐条列出仍成立的要点，经本人审阅后并入对应 wb-* 的方法，不改 SKILL.md。
+  - 个人方法 `legacy-project-memory-migration`（hermes 旧资产迁移）归档。
+  - 导入时因不在 Git 仓库而跳过的 8 篇方法，按工作区身份补导入。
 - 验收：四个工具各跑一次真实会话，确认注入可见、MCP 工具可调用、会话记录写入对应工作区；实测 OpenCode 是否重复加载 wb-*。
 
 ### 2. 第二期：自动沉淀
@@ -73,11 +80,10 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 ### 3. 第三期：增强
 - `sn-experience promote`：个人方法经发布检查与本人审阅后写入公共部分（DESIGN §7.5）。
 - 固定指令、状态、暂停与恢复命令：Claude 插件 commands、Pi `registerCommand`、OpenCode `command.transform`；Codex 用 Skill 或 CLI 代替。
-- 跨工具会话全文检索；项目规则（AGENTS.md）生成做成按需调用的 Skill。
+- 跨工具会话全文检索。
 
-### 4. 单独任务：通用 Skill 清单
-- 按「通用、经过验证、非垂类、非具体功能、与工作区笔记配合」重定义 wb-* 清单；人人清单相同，内容个人化经个人部分实现。
-- 属于 Skill 本身的设计，交给 Skill 生命周期 owner；现有 wb-repo、wb-git 偏编码，wb-naming 是具体功能，需在该任务中评估。
+### 4. 通用 Skill 清单 ✅ 已定
+- 保留 7 个 wb-*（见「已定决策」与 DESIGN D10）；以后出现新的通用需求再评估，不为方法类别新建 Skill。
 
 ### 5. 慢层
 - sn-training 定期合并、去重、校验个人方法有效性（`methods.inspect` 已有 basis 变化检测），给出值得 `promote` 的候选；SKILL.md 升级仍走评测与人工审阅。

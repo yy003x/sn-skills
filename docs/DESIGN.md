@@ -175,8 +175,8 @@ build-skills、agents-md）；Pi（安装包内 `docs/extensions.md`、`packages
 |---|---|---|---|
 | 第一期 | 能读、能记 | 工作区身份与新存储布局（含已有数据迁移）；契约升级到 v2（workspace、personal 范围）；MCP 服务；钩子入口（会话开始注入、事件记录、会话记录）；四个适配层 | 无 |
 | 第二期 | 自动沉淀 | enqueue / drain / propose；亲手输入认定；hermes 扩展退役 | 有，按预算 |
-| 第三期 | 增强 | promote；固定指令与状态、暂停命令；跨工具会话全文检索；项目规则生成 Skill | 视功能 |
-| 单独任务 | 通用 Skill 清单 | 按"通用、经过验证、非垂类、非具体功能"重定义清单；交给 Skill 生命周期 owner，不在本设计内展开 | — |
+| 第三期 | 增强 | promote；固定指令与状态、暂停命令；跨工具会话全文检索 | 视功能 |
+| 已定 | 通用 Skill 清单 | 保留现有 7 个 wb-*，不新建；见 D10 | — |
 
 ## 11. 决策记录（2026-12-21）
 
@@ -191,6 +191,7 @@ build-skills、agents-md）；Pi（安装包内 `docs/extensions.md`、`packages
 | D7 | 证据来自钩子事件，不解析会话记录文件 | 规划 | Claude、Codex 声明会话记录格式不稳定 |
 | D8 | 后台模型调用用 `sn-cli call` | 规划 | 避免触发自身钩子的递归 |
 | D9 | Skill 发现沿用用户级投影，不放进插件 | 规划 | 避免插件命名空间改变 Skill 名称 |
+| D10 | 保留 7 个 wb-*；方法类别中的文档、运行两类归 wb-work，治理类不设 Skill、由引擎承担；hermes-* 不改名，随 hermes 退役 | 用户 | 个人方法不需要挂在 Skill 下，只有公开方法需要安放位置；不为分类新增 Skill |
 
 ## 12. 待验证与风险
 
