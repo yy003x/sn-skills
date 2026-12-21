@@ -1,8 +1,8 @@
-# sn-skills 协作约定
+# sn-experience 协作约定
 
 ## 项目定位
 
-sn-skills 是 Pi、Claude Code、Codex、OpenCode 共用的通用 Skill 与经验沉淀底座：
+sn-experience（原名 sn-skills）是 Pi、Claude Code、Codex、OpenCode 共用的通用 Skill 与经验沉淀底座：
 
 - `skills/wb-*`：唯一一套通用 Skill Source。每个 Skill 自包含，不依赖 sn-workbench 或本仓库的 Python 运行时。
 - `sn_experience/`：经验沉淀底层（契约、存储、检索、学习快层）。各工具只把会话转换成 `EvidenceBatch/v1` 交给它。一次性迁移代码在 `sn_experience/migrations/`，引擎运行路径不依赖它。
@@ -41,4 +41,5 @@ sn-skills 是 Pi、Claude Code、Codex、OpenCode 共用的通用 Skill 与经�
 - 安装：`make install`（`uv tool install --editable`）把 `sn-experience` 装到 PATH；各工具适配层只调用 PATH 上的 `sn-experience`，不硬编码仓库路径。
 - 测试：`make test`（sn_experience 单元测试 + 各 Skill 自带测试 + 方法索引一致性 + `privacy-check`）；CI 见 `.github/workflows/test.yml`。
 - 写命令默认只预览，`--allow-write` 才落盘；写入使用版本 hash 校验与回执，失败可按回执恢复，不重复调用模型。
+- 远端：`origin` 的拉取与推送都走内网 GitLab，推送时同步推到 GitHub 公开镜像；不从 GitHub 拉取。
 - 修改前读取 `git status --short`，只暂存本任务文件，不使用 `git add --all`；提交与推送仅在用户明确要求时进行。

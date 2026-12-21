@@ -1,15 +1,15 @@
-# sn-skills 跨工具协作层设计
+# sn-experience 跨工具协作层设计
 
 > 状态：已确认（2026-12-21）。实施分期与交接状态见 `docs/ROADMAP.md`；本文件只描述目标设计与决策。
 > 读者：接手实施的任何 AI 工具会话。读完本文件即可理解目标，无需原始对话。
 
 ## 1. 定位
 
-sn-skills 是一个**和 AI 工具配合的协作层**：让 Claude Code、Codex、Pi、OpenCode 通过各自的原生扩展机制接入后，
+sn-experience（原名 sn-skills）是一个**和 AI 工具配合的协作层**：让 Claude Code、Codex、Pi、OpenCode 通过各自的原生扩展机制接入后，
 共享同一份个人记忆、工作区笔记、经验方法和一套通用工作 Skill。
 
 - 能力参照 pi-hermes-memory（只服务 Pi 的私有扩展）：持久记忆、按需检索、主动保存、自动沉淀、固定指令。
-  sn-skills 把这些能力做成与工具无关的引擎，再为每个工具写一个薄适配层；hermes 扩展随后退役，由薄 Pi 扩展接替。
+  sn-experience 把这些能力做成与工具无关的引擎，再为每个工具写一个薄适配层；hermes 扩展随后退役，由薄 Pi 扩展接替。
 - **不替换、不修改工具自带的机制**：不关闭、不导入、不写入工具自带的记忆（Claude 自动记忆、Codex memories、
   OpenCode home_memory、Pi 会话记忆）；不改写 AGENTS.md / CLAUDE.md；只通过工具提供的钩子注入一小段说明。
 - **失败开放**：sn-experience 未安装、出错或超时，工具照常工作；钩子不阻断会话。
@@ -18,7 +18,7 @@ sn-skills 是一个**和 AI 工具配合的协作层**：让 Claude Code、Codex
 
 内容分两部分：
 
-- **公共部分**：sn-skills 仓库里的内容，所有安装者拿到的都一样。
+- **公共部分**：sn-experience 仓库里的内容，所有安装者拿到的都一样。
 - **个人部分**：每个人在使用中积累的内容，只存在本人电脑的数据目录，不进 Git、不共享。
 
 | 内容 | 部分 | 存放 | 谁写入 | 怎么到达模型 |

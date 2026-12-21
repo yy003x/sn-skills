@@ -1,4 +1,4 @@
-# sn-skills 剩余落地计划（交接文档）
+# sn-experience 剩余落地计划（交接文档）
 
 > 用途：任何 AI 工具的新会话读完本文件即可接着执行。先读 `AGENTS.md` 与 `docs/DESIGN.md`，再按下方顺序推进。
 > 更新约定：每完成一项，在本文件把状态改为 ✅ 并写明提交号与验证证据；新增决策写进「已定决策」。
@@ -6,20 +6,21 @@
 ## 目标
 
 Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个协作层，共享个人记忆、工作区笔记、个人方法和一套通用 wb Skill；
-不替换、不修改工具自带机制。pi-hermes-memory 退役，由薄 Pi 扩展接替。sn-skills 是底座，sn-workbench 只做 UI 与 agent，作为消费方。
+不替换、不修改工具自带机制。pi-hermes-memory 退役，由薄 Pi 扩展接替。sn-experience 是底座，sn-workbench 只做 UI 与 agent，作为消费方。
 **目标设计见 `docs/DESIGN.md`**（2026-12-21 确认）；本文件只管分期、状态与交接。
 
 ## 当前状态（2026-12-21）
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| sn-skills 仓库：wb-* Skill、`sn_experience` 引擎、schema、CLI | ✅ | 提交 14f1fd7、9f755df；`make test` 128 条通过 |
+| 本仓库（原名 sn-skills）：wb-* Skill、`sn_experience` 引擎、schema、CLI | ✅ | 提交 14f1fd7、9f755df；`make test` 128 条通过 |
 | hermes 数据导入 | ✅ | 提交 2b65997；215 篇方法（46 篇全局进 Git），770 条记忆，0 错误 0 冲突；报告在 `~/.sn/experience/archive/hermes-import-*.json` |
 | hermes 冻结 | ✅ | `~/.pi/agent/pi-hermes-memory/policy.json`：`reviewEnabled=false`、`memoryOverflowStrategy=reject`；快照 `~/.sn/experience/archive/hermes-*.tar.gz` |
 | 用户级投影 | ✅ | `sn-experience project --allow-write`：`~/.agents/skills`、`~/.claude/skills` 各 7 个软链；Codex 经 `codex debug prompt-input` 实测可见，Pi / OpenCode 仅按源码核实发现目录 |
 | sn-runtime 仓库改名 | ✅ | GitHub `yy003x/runtime` → `yy003x/sn-runtime`，本地 remote 已更新 |
-| sn-runtime 文件改动 | ⏳ 未提交 | 7 个文件替换仓库地址 + `AGENTS.md` 登记 `experience/` 归 sn-skills；`go build ./...` 与 cli/application 测试通过。提交与推送（同时推 GitHub 与内网 GitLab）需用户确认 |
-| 仓库骨架整理 | ⏳ 未提交（用户审阅中） | 清除工作区中的内网信息并加发布检查（`scanner.scan_public`、`privacy-check`）；迁移代码移入 `sn_experience/migrations/`，`hermes_legacy` 改为可选；Skill 目录规范测试；Skill 测试改用独立解释器；`make install`；CI。`make test` 132 条通过 |
+| sn-runtime 文件改动 | ⏳ 未提交 | 7 个文件替换仓库地址 + `AGENTS.md` 登记 `experience/` 归 sn-skills（需改为 sn-experience）；`go build ./...` 与 cli/application 测试通过。提交与推送（同时推 GitHub 与内网 GitLab）需用户确认 |
+| 仓库骨架整理 | ✅ | 提交 0d4f37e、a30b516、fc5c4bd：清除工作区中的内网信息并加发布检查（`scanner.scan_public`、`privacy-check`）；迁移代码移入 `sn_experience/migrations/`，`hermes_legacy` 改为可选；Skill 目录规范测试；Skill 测试改用独立解释器；`make install`；CI。`make test` 132 条通过 |
+| 项目更名 | ✅ | sn-skills → sn-experience（与 CLI、包名、数据目录同名）；GitHub 仓库同步改名。远端：内网 GitLab 为主（拉取与推送），GitHub 只做同步推送 |
 | 跨工具协作层设计 | ✅ 已确认 | `docs/DESIGN.md`；四个工具的接入点按本机 Claude Code 2.1.352、Codex 0.179.0、Pi 1.10.0、OpenCode 2.4.1 核对 |
 
 **关键缺口：还没有任何工具接入 sn-experience。** 只能手动 `sn-experience search` 检索。第一期完成后各工具能检索、主动保存并记录工作区会话；第二期完成后才自动沉淀。
@@ -27,12 +28,12 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 ## 已定决策（不要重新讨论）
 
 - 定位为协作层：不读写、不关闭工具自带记忆（Claude 自动记忆、Codex memories、OpenCode home_memory、Pi 会话记忆），不改 AGENTS.md / CLAUDE.md，只经钩子注入短文本；sn-experience 不可用时工具照常工作（DESIGN D1）。
-- 内容分**公共部分**（sn-skills Git：Skill 与经审阅的公共方法）和**个人部分**（`${SN_CLI_HOME:-~/.sn}/experience/`：个人记忆、个人方法、工作区笔记）。自动流程只写个人部分，从不写 Git；公共方法只经 `promote` 由本人审阅后进 Git（DESIGN D3，取代原「自动沉淀的全局方法直写 Git」）。
+- 内容分**公共部分**（本仓库 Git：Skill 与经审阅的公共方法）和**个人部分**（`${SN_CLI_HOME:-~/.sn}/experience/`：个人记忆、个人方法、工作区笔记）。自动流程只写个人部分，从不写 Git；公共方法只经 `promote` 由本人审阅后进 Git（DESIGN D3，取代原「自动沉淀的全局方法直写 Git」）。
 - 工作区 = 会话启动目录的物理路径；目录内的仓库与 worktree 统一记录；取代按 Git 远端计算的仓库身份（DESIGN D2）。
 - 注入最小化：会话开始只注入说明、可查内容的条数与固定指令，正文按需查询（DESIGN D5）。
 - 证据与会话记录来自钩子事件，不解析会话记录文件；Codex 用钩子（Stop 等），不用已被占用的 `notify`（DESIGN D7）。
 - 命名 wb-*；sn-* 不进宿主发现，wb-* 做用户级投影，投影只写 `~/.agents/skills`（Pi、Codex 读）和 `~/.claude/skills`（Claude、OpenCode 读）；Skill 不放进插件（DESIGN D9）。
-- `~/.sn/experience/` 归 sn-skills；sn-runtime 不读写、不清理、不迁移它。
+- `~/.sn/experience/` 归本项目；sn-runtime 不读写、不清理、不迁移它。
 - hermes 由 `adapters/pi` 薄扩展接替，所有业务逻辑在 sn-experience；hermes-* 7 个 Skill 退役，数据已导入并归档。
 - sn-learning 为治理入口，sn-training 为慢层；sn-finalize 被取代（第二期 Claude 接入后退役）；sn-memory 代码并入引擎、Skill 退役。
 - sn-model、sn-create-skill、sn-knowledge、sn-rules、sn-lifecycle、sn-cli-ops、sn-subagent 不变。
@@ -44,7 +45,7 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 ## 待办（按顺序）
 
 ### 0. 收尾 sn-runtime（等用户确认）
-- 在 `~/.sn/source/sn-runtime` 做一个本地提交，包含上述 8 个文件；用户同意后推送。
+- 在 `~/.sn/source/sn-runtime` 做一个本地提交，包含上述 8 个文件，并把 `AGENTS.md` 中的 sn-skills 改为 sn-experience；用户同意后推送。
 
 ### 1. 第一期：能读、能记（不产生模型费用）
 设计依据：`docs/DESIGN.md` §3–§7.3。开始前先用 `wb-plan` 出第一期执行计划，确认后再实施。
@@ -82,8 +83,8 @@ Claude Code、Codex、Pi、OpenCode 通过各自的扩展机制接入同一个�
 - sn-training 定期合并、去重、校验个人方法有效性（`methods.inspect` 已有 basis 变化检测），给出值得 `promote` 的候选；SKILL.md 升级仍走评测与人工审阅。
 
 ### 6. Workbench 侧清理（等另一个会话提交主工作区改动后再做）
-- 删除 `~/sinan/sn-workbench/skills/public/wb-*` 源码，更新引用它们的约 20 个测试与治理文件（`configs/skills.yaml`、`skills/index.json`、projection 配置等），改为消费 sn-skills。
-- wb-* 的 `config/workbench.yaml` 迁到 sn-workbench（由其 `configs/skills.yaml` 装配），随后从 sn-skills 删除。
+- 删除 `~/sinan/sn-workbench/skills/public/wb-*` 源码，更新引用它们的约 20 个测试与治理文件（`configs/skills.yaml`、`skills/index.json`、projection 配置等），改为消费 sn-experience。
+- wb-* 的 `config/workbench.yaml` 迁到 sn-workbench（由其 `configs/skills.yaml` 装配），随后从本仓库删除。
 - 退役 `skills/internal/sn-memory`（代码已并入引擎）与 sn-finalize（第二期后）；改造 sn-learning、sn-training 指向 `sn-experience`。
 - 按 Workbench 的 `CLAUDE.md` 运行 validation_selector 选择的验证。
 

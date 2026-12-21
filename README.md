@@ -1,4 +1,6 @@
-# sn-skills
+# sn-experience
+
+> 原名 sn-skills。
 
 Pi、Claude Code、Codex、OpenCode 共用的通用 Skill 与经验沉淀底座。所有 AI 工具维护同一套 wb Skill：会话中沉淀的方法写回这些 Skill，记忆与仓库方法统一存放在用户级数据目录。
 

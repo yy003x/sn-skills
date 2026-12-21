@@ -1,7 +1,7 @@
 [project]
-name = "sn-skills"
+name = "sn-experience"
 version = "0.1.0"
-description = "跨 AI 工具共用的 wb Skill 与经验沉淀底座"
+description = "跨 AI 工具的协作层：通用 wb Skill、个人记忆、个人方法与工作区笔记"
 requires-python = ">=3.11"
 dependencies = [
   "PyYAML>=6,<7",
