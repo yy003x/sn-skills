@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "sn-experience/evidence-batch.v1",
-  "title": "EvidenceBatch/v1",
-  "description": "宿主无关的会话证据批次。各宿主适配器把原生会话转换为本格式后交给 sn-experience；不保存原始 transcript。",
+  "$id": "sn-experience/evidence-batch.v2",
+  "title": "EvidenceBatch/v2",
+  "description": "宿主无关的会话证据批次。各宿主适配器（经钩子事件）把会话转换为本格式后交给 sn-experience；不保存原始 transcript。v2 以工作区（会话启动目录的物理路径）取代 v1 的仓库身份。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "host", "session", "repo", "cursor", "records"],
+  "required": ["schema_version", "host", "session", "workspace", "cursor", "records"],
   "properties": {
-    "schema_version": {"const": "EvidenceBatch/v1"},
+    "schema_version": {"const": "EvidenceBatch/v2"},
     "host": {"enum": ["pi", "claude", "codex", "opencode"]},
     "session": {
       "type": "object",
@@ -15,14 +15,14 @@
       "required": ["id", "cwd"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "maxLength": 200},
-        "source_ref": {"type": "string", "maxLength": 1000, "description": "宿主会话文件或 thread 引用，仅用于回溯，不复制正文。"},
+        "source_ref": {"type": "string", "maxLength": 1000, "description": "宿主会话引用，仅用于回溯，不复制正文。"},
         "branch_leaf": {"type": ["string", "null"], "maxLength": 200, "description": "树形会话（Pi）的活动分支叶节点。"},
         "cwd": {"type": "string", "minLength": 1, "maxLength": 4096},
         "started_at": {"type": "string", "format": "date-time"},
         "child": {"type": "boolean", "default": false, "description": "子代理或临时复盘会话；true 时不进入自动维护。"}
       }
     },
-    "repo": {"$ref": "#/$defs/repo_identity"},
+    "workspace": {"$ref": "#/$defs/workspace_ref"},
     "cursor": {
       "type": "object",
       "additionalProperties": false,
@@ -40,15 +40,15 @@
     }
   },
   "$defs": {
-    "repo_identity": {
+    "workspace_key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"},
+    "workspace_ref": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["key", "name", "source"],
+      "required": ["key", "name", "path"],
       "properties": {
-        "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"},
-        "name": {"type": "string", "minLength": 1, "maxLength": 120},
-        "source": {"enum": ["git-remote", "git-common-dir", "path", "none"]},
-        "remote": {"type": ["string", "null"], "maxLength": 500}
+        "key": {"$ref": "#/$defs/workspace_key"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 255},
+        "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "会话启动目录解析软链后的真实路径。"}
       }
     },
     "record": {
@@ -61,7 +61,7 @@
         "kind": {"enum": ["direct-user", "historical-unverified", "assistant-claim", "tool-observation"]},
         "attestation": {
           "enum": ["host-extension", "hook-hash", "host-log", "none"],
-          "description": "direct-user 的认定来源：Pi 扩展标记、Claude UserPromptSubmit 哈希为强认定；host-log 为宿主日志自报，弱认定。"
+          "description": "direct-user 的认定来源：Pi 扩展标记、钩子记录的输入哈希为强认定；host-log 为宿主自报，弱认定。"
         },
         "text": {"type": "string", "maxLength": 40000},
         "complete": {"type": "boolean"},

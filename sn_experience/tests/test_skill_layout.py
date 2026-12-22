@@ -39,8 +39,7 @@ class SkillLayoutTest(unittest.TestCase):
                 self.assertIsInstance(description, str)
                 self.assertTrue(0 < len(description) <= MAX_DESCRIPTION, f"description 长度 {len(description)}")
                 self.assertTrue(any((skill / "tests").glob("test_*.py")), "缺少可在 Skill 目录内独立运行的 tests/")
-                self.assertIsNotNone(config.category_for_entry(skill.name),
-                                     "未在 configs/sn-experience.yaml 登记为主入口或专项 Skill")
+                self.assertIn(skill.name, config.skills, "未在 configs/sn-experience.yaml 的 skills 中登记")
                 for source in skill.rglob("*.py"):
                     self.assertIsNone(IMPORTS_ENGINE.search(source.read_text(encoding="utf-8")),
                                       f"{source.relative_to(skill)} 依赖了 sn_experience")

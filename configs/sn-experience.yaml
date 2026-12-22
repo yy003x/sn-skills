@@ -1,71 +1,63 @@
-# 用途：sn-experience 经验分类与 wb Skill 入口的映射，以及用户级数据根默认值。
+# 用途：sn-experience 经验分类、Skill 登记与用户级数据根默认值（配置 v2，按 DESIGN D10）。
 # owner：sn_experience；读取统一经 sn_experience.contracts.load_config，不直接解析本文件。
+schema_version: 2
 
-# 用户级数据根：仓库方法、记忆、证据库、回执、队列。不进 Git。
+# 用户级数据根：个人记忆、个人方法、工作区笔记、事件、回执、检索库。不进 Git。
 # 本项目只使用 <data_root>/experience，不读取其它项目的环境变量；~/.sn 下其它目录与本项目无关。
 # 优先级：SN_EXPERIENCE_HOME（完整目录）> <data_root>/experience。
 data_root: "~/.sn"
 
-# 全局方法进 Git：写入 <entry source>/references/<global_methods_dir>/<topic>.md。
-global_methods_dir: methods
+# 公共方法（进 Git，只经本人审阅写入）：skills/<skill>/references/<public_methods_dir>/<topic>.md。
+public_methods_dir: methods
 
-# 七个经验类别是宿主无关的固定分类；每类恰好一个主入口接收自动沉淀的方法。
-# entry_status: active = Source 已存在；planned = Source 尚未创建，创建前该类方法只落用户级暂存区。
+# 七个经验类别是宿主无关的固定分类，用于个人方法归类与检索。
+# home：该类公共方法的默认安放 Skill（必须在 skills 中登记）；null 表示不设 Skill，由引擎命令与慢层承担。
 # hermes_legacy：可选，仅供一次性迁移 sn_experience/migrations/hermes.py 使用；hermes 退役后可删除。
 categories:
   planning:
-    entry: wb-plan
-    source: skills/wb-plan
-    entry_status: active
+    home: wb-plan
     hermes_legacy: hermes-planning
     summary: 需求、讨论、决策、设计与计划
   research:
-    entry: wb-research
-    source: skills/wb-research
-    entry_status: active
+    home: wb-research
     hermes_legacy: hermes-research
     summary: 外部资料、来源核验与证据整理
   engineering:
-    entry: wb-work
-    source: skills/wb-work
-    entry_status: active
+    home: wb-work
     hermes_legacy: hermes-engineering
     summary: 实现、集成、并发与验证
   investigation:
-    entry: wb-repo
-    source: skills/wb-repo
-    entry_status: active
+    home: wb-repo
     hermes_legacy: hermes-investigation
     summary: 审查、排查、复现与影响分析
   documentation:
-    entry: wb-docs
-    source: skills/wb-docs
-    entry_status: planned
+    home: wb-work
     hermes_legacy: hermes-documentation
     summary: 文档、知识表达与内容发布方法
   operations:
-    entry: wb-ops
-    source: skills/wb-ops
-    entry_status: planned
+    home: wb-work
     hermes_legacy: hermes-operations
     summary: 执行、交付、运行与恢复
   governance:
-    entry: sn-learning
-    source: skills/sn-learning
-    entry_status: planned
+    home: null
     hermes_legacy: hermes-governance
-    summary: 经验分类、维护、合并与复用边界
+    summary: 经验分类、维护、合并与复用边界（不设 Skill，由引擎命令与慢层承担）
 
-# 专项 Skill：保留独立的流程契约，不直接接收自动方法；相关方法归入所属类别主入口。
-specialists:
-  wb-git: operations
-  wb-instruction: documentation
-  wb-naming: planning
+# 已登记的 Skill 及其相关类别：skills/ 下每个 Skill 都必须登记。
+# Skill 运行时按此映射检索本人相关的个人方法；任何已登记 Skill 都可以经本人审阅存放公共方法。
+skills:
+  wb-plan: [planning]
+  wb-research: [research]
+  wb-work: [engineering, documentation, operations]
+  wb-repo: [investigation]
+  wb-git: [operations]
+  wb-instruction: [documentation]
+  wb-naming: [planning]
 
-# 用户级投影：skills/<name> 以软链投影到这些目录，供各工具发现（已核对各工具发现路径）。
-#   ~/.agents/skills：Pi（同时读 ~/.pi/agent/skills）、Codex（同时读 ~/.codex/skills）
-#   ~/.claude/skills：Claude Code、OpenCode
-# 每个工具只经由一个目录发现，避免重复加载；已存在的非本仓库条目不覆盖。
+# 用户级投影：skills/<name> 以软链投影到这些目录，供各工具发现。
+#   ~/.agents/skills：Codex（同时读 ~/.codex/skills）、Pi（本机设置需用 +path 显式加入，见 docs/plans/phase-1.md PD12）
+#   ~/.claude/skills：Claude Code；OpenCode 两处都读，按 Skill 名去重
+# 已存在的非本仓库条目不覆盖。
 projection_roots:
   - "~/.agents/skills"
   - "~/.claude/skills"

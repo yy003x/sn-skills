@@ -1,6 +1,6 @@
 # wb-work 经验方法索引
 
-<!-- 由 sn-experience 生成（类别 engineering），不要手改；按 When to Use 只读取相关条目。 -->
+<!-- 由 sn-experience 生成（类别 engineering, documentation, operations），不要手改；按 When to Use 只读取相关条目。 -->
 
 - [修复分类缺失导致静默过滤与空集合误通过](classification-before-filtering.md)：分类字段缺失或非法导致必要条目消失，实际集合和预期集合复用同一错误分类器后同时变空，最终检查误报成功。
 - [仓库图片压缩：先确认引用，再按保真要求验收](compress-repository-images.md)：需要减小仓库图片体积，尤其是准备更换格式、删除旧图，或希望压缩能实际改善文档加载时。

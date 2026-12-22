@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sn-experience/workspace.v1",
+  "title": "Workspace/v1",
+  "description": "数据目录 workspaces/<key>/workspace.json：工作区的物理路径、使用时间、宿主与见过的仓库和 worktree。工作区 = 会话启动目录解析软链后的真实路径；子目录与父目录是相互独立的工作区。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "key", "name", "path", "created_at", "last_seen_at", "sessions", "hosts", "repos", "migrated_from"],
+  "properties": {
+    "schema_version": {"const": "Workspace/v1"},
+    "key": {"$ref": "#/$defs/key"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 255},
+    "path": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "created_at": {"type": "string", "format": "date-time"},
+    "last_seen_at": {"type": "string", "format": "date-time"},
+    "sessions": {"type": "integer", "minimum": 0, "description": "累计会话数。"},
+    "hosts": {
+      "type": "object",
+      "description": "宿主 → 最近一次使用时间。",
+      "propertyNames": {"enum": ["pi", "claude", "codex", "opencode"]},
+      "additionalProperties": {"type": "string", "format": "date-time"}
+    },
+    "repos": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "会话中改动文件所在的 Git 顶层目录；按最近使用保留。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["root", "remote", "common_dir", "worktree", "last_seen_at"],
+        "properties": {
+          "root": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "在工作区内为相对路径（工作区根为 .），否则为绝对路径。"},
+          "remote": {"type": ["string", "null"], "maxLength": 500, "description": "规范化后的 origin 远端（host/path）。"},
+          "common_dir": {"type": ["string", "null"], "maxLength": 4096},
+          "worktree": {"type": "boolean", "description": "是否为附加 worktree（顶层目录不是共同目录的父目录）。"},
+          "last_seen_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "migrated_from": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "description": "迁移来源的旧仓库 key（第一期数据迁移）。",
+      "items": {"$ref": "#/$defs/key"}
+    }
+  },
+  "$defs": {
+    "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"}
+  }
+}

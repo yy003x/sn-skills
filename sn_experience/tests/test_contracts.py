@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import os
 import subprocess
@@ -18,14 +19,11 @@ def _example(name: str) -> dict:
 
 
 class SchemaContractTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.batch = _example("evidence-batch.claude.json")
-        self.plan = _example("proposal-plan.json")
+    """契约 v2：工作区取代仓库身份；可写范围只有 personal / workspace；v1 方法元数据仍可读。"""
 
-    def test_examples_are_valid(self) -> None:
-        self.assertEqual(contracts.schema_errors("evidence-batch", self.batch), [])
-        self.assertEqual(contracts.schema_errors("proposal-plan", self.plan), [])
-        self.assertEqual(contracts.validate_proposal_semantics(self.plan, self.batch), [])
+    def setUp(self) -> None:
+        self.batch = _example("evidence-batch.v2.claude.json")
+        self.plan = _example("proposal-plan.v2.json")
 
     def test_direct_user_requires_user_role_and_attestation(self) -> None:
         batch = copy.deepcopy(self.batch)
@@ -72,79 +70,191 @@ class SchemaContractTest(unittest.TestCase):
             plan["changes"][1]["method"]["basisFiles"] = [bad]
             self.assertTrue(contracts.schema_errors("proposal-plan", plan), bad)
 
-    def test_user_memory_needs_strong_direct_evidence(self) -> None:
-        batch = copy.deepcopy(self.batch)
-        batch["records"][0]["attestation"] = "host-log"
-        self.assertEqual(contracts.schema_errors("evidence-batch", batch), [])
-        errors = contracts.validate_proposal_semantics(self.plan, batch)
-        self.assertTrue(any("user 记忆" in error for error in errors))
-
-    def test_user_memory_must_be_global(self) -> None:
-        plan = copy.deepcopy(self.plan)
-        plan["changes"][0]["scope"] = "repo"
-        self.assertTrue(contracts.schema_errors("proposal-plan", plan))
-
-    def test_semantics_reject_unknown_evidence_and_global_basis(self) -> None:
+    def test_semantics_reject_unknown_evidence(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["changes"][0]["evidence"] = ["msg-404"]
-        plan["changes"][1]["scope"] = "global"
         errors = contracts.validate_proposal_semantics(plan, self.batch)
         self.assertTrue(any("不存在的证据" in error for error in errors))
-        self.assertTrue(any("basisFiles" in error for error in errors))
 
-    def test_repo_scope_needs_repo_identity(self) -> None:
+    def test_only_current_schemas_registered(self) -> None:
+        self.assertEqual(sorted(contracts.SCHEMAS), ["evidence-batch", "hook-event", "method", "method.v1",
+                                                     "proposal-plan", "workspace", "write-receipt"])
+        for name in ("evidence-batch", "proposal-plan", "write-receipt"):
+            self.assertIn(".v2.", contracts.SCHEMAS[name])
+
+    def _metadata(self, **overrides: object) -> dict:
+        base = {"schema_version": "MethodMetadata/v2", "category": "engineering", "topic": "x",
+                "scope": "personal", "workspace": None, "basis": [], "body_hash": "a" * 64,
+                "recorded_at": "2026-12-21T00:00:00Z", "sources": [{"host": "claude", "session_id": "s"}]}
+        base.update(overrides)
+        return base
+
+    def test_examples_are_valid(self) -> None:
+        self.assertEqual(contracts.schema_errors("evidence-batch", self.batch), [])
+        self.assertEqual(contracts.schema_errors("proposal-plan", self.plan), [])
+        self.assertEqual(contracts.validate_proposal_semantics(self.plan, self.batch), [])
+
+    def test_batch_requires_workspace_not_repo(self) -> None:
         batch = copy.deepcopy(self.batch)
-        batch["repo"] = {"key": "none-0123456789ab", "name": "none", "source": "none", "remote": None}
+        del batch["workspace"]
+        self.assertTrue(contracts.schema_errors("evidence-batch", batch))
+        batch["repo"] = {"key": "example-repo-0123456789ab", "name": "example-repo", "source": "git-remote"}
+        self.assertTrue(contracts.schema_errors("evidence-batch", batch))
+        batch = copy.deepcopy(self.batch)
+        batch["workspace"]["key"] = "Bad Key"
+        self.assertTrue(contracts.schema_errors("evidence-batch", batch))
+
+    def test_plan_scopes_are_personal_or_workspace_only(self) -> None:
+        for index, scope in ((0, "global"), (1, "repo"), (1, "public")):
+            with self.subTest(scope=scope):
+                plan = copy.deepcopy(self.plan)
+                plan["changes"][index]["scope"] = scope
+                self.assertTrue(contracts.schema_errors("proposal-plan", plan))
+        plan = copy.deepcopy(self.plan)
+        plan["changes"][0]["scope"] = "workspace"  # user 记忆只属于个人范围
+        self.assertTrue(contracts.schema_errors("proposal-plan", plan))
+
+    def test_semantics_basis_only_for_workspace_and_user_needs_strong_input(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["changes"][1]["scope"] = "personal"
+        errors = contracts.validate_proposal_semantics(plan, self.batch)
+        self.assertTrue(any("basisFiles" in e for e in errors))
+        batch = copy.deepcopy(self.batch)
+        batch["records"][0]["attestation"] = "host-log"
         errors = contracts.validate_proposal_semantics(self.plan, batch)
-        self.assertTrue(any("仓库身份" in error for error in errors))
+        self.assertTrue(any("user 记忆" in e for e in errors))
+        v1_batch = dict(self.batch, schema_version="EvidenceBatch/v1")
+        self.assertTrue(contracts.validate_proposal_semantics(self.plan, v1_batch))
 
-    def test_method_metadata_scope_rules(self) -> None:
-        def errors(value: dict) -> list[str]:
-            return contracts.definition_errors("method", "metadata", value)
+    def test_method_metadata_v2_scopes(self) -> None:
+        ws = {"key": "example-repo-0123456789ab", "name": "example-repo"}
+        good = [self._metadata(), self._metadata(scope="public"),
+                self._metadata(scope="workspace", workspace=ws, basis=[{"path": "src/app.py", "hash": "b" * 64}])]
+        for value in good:
+            self.assertEqual(contracts.definition_errors("method", "metadata", value), [], value)
+        bad = [self._metadata(scope="workspace"),                               # 缺 workspace
+               self._metadata(scope="personal", workspace=ws),                  # personal 不带工作区
+               self._metadata(basis=[{"path": "a", "hash": "b" * 64}]),          # personal 不绑依据文件
+               self._metadata(scope="global"), self._metadata(scope="repo"),
+               self._metadata(schema_version="MethodMetadata/v1")]
+        for value in bad:
+            self.assertTrue(contracts.definition_errors("method", "metadata", value), value)
 
-        good = {
-            "schema_version": "MethodMetadata/v1", "category": "engineering", "topic": "scoped-test",
-            "scope": "global", "repo": None, "basis": [], "body_hash": "a" * 64,
-            "recorded_at": "2026-12-18T09:00:00Z", "sources": [{"host": "claude", "session_id": "s1"}],
-        }
-        self.assertEqual(errors(good), [])
-        bad = dict(good, basis=[{"path": "a.py", "hash": "b" * 64}])
-        self.assertTrue(errors(bad))
-        bad = dict(good, scope="repo")
-        self.assertTrue(errors(bad))
+    def test_method_v1_metadata_still_readable_and_self_contained(self) -> None:
+        legacy = {"schema_version": "MethodMetadata/v1", "category": "engineering", "topic": "x", "scope": "global",
+                  "repo": None, "basis": [], "body_hash": "a" * 64, "recorded_at": "2026-12-18T00:00:00Z",
+                  "sources": [{"host": "import", "session_id": "hermes:x"}]}
+        self.assertEqual(contracts.definition_errors("method.v1", "metadata", legacy), [])
+        self.assertTrue(contracts.definition_errors("method", "metadata", legacy))  # 新写入不接受 v1
+        self.assertFalse((contracts.SCHEMA_DIR / "evidence-batch.v1.schema.json").exists())
 
-    def test_receipt_schema(self) -> None:
+    def test_write_receipt_v2(self) -> None:
         receipt = {
-            "schema_version": "WriteReceipt/v1", "id": "rcpt_0001abcd", "status": "needs-sync",
-            "created_at": "2026-12-18T09:00:00Z", "updated_at": "2026-12-18T09:00:01Z",
-            "source": {"host": "pi", "session_id": "s1", "cursor_to": "e9", "repo_key": None},
-            "model": {"transport": "host", "model": "example", "input_tokens": None, "output_tokens": 10},
-            "units": [{"target": "memory:global:user", "status": "published", "expected_hash": "missing", "result_hash": "c" * 64}],
+            "schema_version": "WriteReceipt/v2", "id": "rcpt_0001abcd", "status": "complete",
+            "created_at": "2026-12-21T00:00:00Z", "updated_at": "2026-12-21T00:00:01Z",
+            "source": {"host": "codex", "session_id": "s1", "cursor_to": "c1", "workspace_key": "x-0123456789ab"},
+            "model": {"transport": "external-command", "model": "m"},
+            "units": [{"target": "memory:personal:memory", "status": "synced", "expected_hash": "missing",
+                       "result_hash": "c" * 64}],
         }
         self.assertEqual(contracts.schema_errors("write-receipt", receipt), [])
-        receipt["status"] = "done"
-        self.assertTrue(contracts.schema_errors("write-receipt", receipt))
+        for mutate in (lambda r: r["model"].update(transport="sn-model"),
+                       lambda r: r["source"].update(repo_key="x"),
+                       lambda r: r.update(schema_version="WriteReceipt/v1")):
+            bad = copy.deepcopy(receipt)
+            mutate(bad)
+            self.assertTrue(contracts.schema_errors("write-receipt", bad))
+
+    def test_workspace_v1(self) -> None:
+        value = {
+            "schema_version": "Workspace/v1", "key": "example-repo-0123456789ab", "name": "example-repo",
+            "path": "/work/example-repo", "created_at": "2026-12-21T00:00:00Z", "last_seen_at": "2026-12-21T01:00:00Z",
+            "sessions": 2, "hosts": {"claude": "2026-12-21T01:00:00Z"},
+            "repos": [{"root": ".", "remote": "git.example.com/team/example-repo", "common_dir": "/work/example-repo/.git",
+                       "worktree": False, "last_seen_at": "2026-12-21T01:00:00Z"}],
+            "migrated_from": ["example-repo-ba9876543210"],
+        }
+        self.assertEqual(contracts.schema_errors("workspace", value), [])
+        for mutate in (lambda v: v["hosts"].update(cursor="2026-12-21T00:00:00Z"),
+                       lambda v: v.update(parent="x"),
+                       lambda v: v["repos"][0].pop("worktree"),
+                       lambda v: v.update(sessions=-1)):
+            bad = copy.deepcopy(value)
+            mutate(bad)
+            self.assertTrue(contracts.schema_errors("workspace", bad))
+
+    def test_hook_event_v1_per_event_data(self) -> None:
+        base = {"schema_version": "HookEvent/v1", "ts": "2026-12-21T00:00:00Z", "host": "pi", "session_id": "s1",
+                "cwd": "/work/example-repo", "workspace_key": "example-repo-0123456789ab", "child": False}
+        good = {
+            "session-start": {"source": "startup"},
+            "user-prompt": {"text": "跑一下定向测试", "truncated": False, "sha256": "d" * 64,
+                            "attestation": "host-extension", "source": "interactive"},
+            "post-tool": {"tool": "edit", "paths": ["src/app.py"], "command": None, "is_error": False, "write": True},
+            "stop": {"reply_head": "定向测试通过。"},
+            "session-end": {"reason": "quit"},
+        }
+        for event, data in good.items():
+            self.assertEqual(contracts.schema_errors("hook-event", {**base, "event": event, "data": data}), [], event)
+        bad = [
+            ("user-prompt", {"text": "x", "truncated": False, "attestation": "hook-hash"}),       # 缺哈希
+            ("user-prompt", {"text": "x" * 8001, "truncated": False, "sha256": "d" * 64, "attestation": "hook-hash"}),
+            ("user-prompt", {"text": "x", "truncated": False, "sha256": "d" * 64, "attestation": "none"}),
+            ("post-tool", {"tool": "edit", "paths": [f"f{i}" for i in range(9)], "is_error": False}),
+            ("stop", {"reply_head": "x", "transcript": "全文"}),
+            ("compact", {}),
+        ]
+        for event, data in bad:
+            self.assertTrue(contracts.schema_errors("hook-event", {**base, "event": event, "data": data}), event)
 
 
 class ConfigContractTest(unittest.TestCase):
-    def test_repo_config_loads_and_maps_hermes(self) -> None:
+    def test_repo_config_loads_v2_per_d10(self) -> None:
         config = contracts.load_config()
         self.assertEqual(tuple(config.categories), contracts.CATEGORIES)
         self.assertEqual(config.category_for_hermes("hermes-engineering"), "engineering")
-        self.assertEqual(config.category_for_entry("wb-git"), "operations")
-        self.assertEqual(config.category_for_entry("wb-repo"), "investigation")
+        # D10：文档、运行两类归 wb-work；治理类不设 Skill
+        self.assertEqual({c: config.home_of(c) for c in ("documentation", "operations", "engineering")},
+                         {"documentation": "wb-work", "operations": "wb-work", "engineering": "wb-work"})
+        self.assertIsNone(config.home_of("governance"))
+        self.assertEqual(config.categories_for_skill("wb-git"), ("operations",))
+        self.assertEqual(config.categories_for_skill("wb-work"), ("engineering", "documentation", "operations"))
+        homes = {c.home for c in config.categories.values()} | set(config.skills)
+        self.assertFalse(homes & {"wb-docs", "wb-ops", "sn-learning"})
+        self.assertEqual(config.public_method_dir("wb-git"),
+                         contracts.REPO_ROOT / "skills" / "wb-git" / "references" / "methods")
         self.assertEqual(contracts.config_problems(config), [])
 
-    def test_config_rejects_reused_entry_and_bad_specialist(self) -> None:
+    def test_config_rejects_invalid_v2(self) -> None:
         raw = contracts.CONFIG_PATH.read_text(encoding="utf-8")
+        cases = {
+            "旧版本": raw.replace("schema_version: 2", "schema_version: 1"),
+            "home 未登记": raw.replace("home: wb-research", "home: wb-docs"),
+            "home 不含该类": raw.replace("wb-research: [research]", "wb-research: [planning]"),
+            "未知类别": raw.replace("wb-git: [operations]", "wb-git: [deploy]"),
+            "v1 字段残留": raw.replace("home: wb-plan", "home: wb-plan\n    entry_status: active"),
+            "缺少 home": raw.replace("    home: null\n", ""),
+        }
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "c.yaml"
-            path.write_text(raw.replace("entry: wb-research", "entry: wb-plan"), encoding="utf-8")
-            with self.assertRaises(contracts.ContractError):
-                contracts.load_config(path)
-            path.write_text(raw.replace("wb-git: operations", "wb-git: deploy"), encoding="utf-8")
-            with self.assertRaises(contracts.ContractError):
-                contracts.load_config(path)
+            for name, text in cases.items():
+                with self.subTest(name):
+                    self.assertNotEqual(text, raw)
+                    path.write_text(text, encoding="utf-8")
+                    with self.assertRaises(contracts.ContractError):
+                        contracts.load_config(path)
+
+    def test_config_problems_detect_unregistered_skill(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = contracts.load_config()
+            for name in [*config.skills, "wb-extra"]:
+                (root / name).mkdir()
+                (root / name / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+            config = dataclasses.replace(config, skills_root=root)
+            problems = contracts.config_problems(config)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("wb-extra", problems[0])
 
 
 class DataPathTest(unittest.TestCase):
@@ -188,18 +298,26 @@ class DataPathTest(unittest.TestCase):
         self.assertEqual(cli.main(["init"]), 0)
         self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
 
-    def test_segments_reject_traversal(self) -> None:
+    def test_segments_and_workspace_keys_reject_traversal(self) -> None:
         data = paths.data_paths()
+        for bad in ("..", "a/b", "", "Repo-0123456789ab", "x-0123456789ab/../y-0123456789ab"):
+            with self.assertRaises(ValueError):
+                data.workspace_dir(bad)
         for bad in ("..", "a/b", ""):
             with self.assertRaises(ValueError):
-                data.repo_memory(bad)
+                data.personal_methods(bad)
+        with self.assertRaises(ValueError):
+            data.memory_file("workspace", "user", "x-0123456789ab")  # user 记忆只属于个人范围
 
-    def test_global_methods_follow_entry_status(self) -> None:
-        config = contracts.load_config()
-        self.assertEqual(paths.global_method_dir(config, "engineering"),
-                         config.categories["engineering"].source / "references" / "methods")
-        self.assertEqual(paths.global_method_dir(config, "operations"),
-                         Path(self.tmp.name) / "methods" / "staging" / "operations")
+    def test_v2_layout_and_legacy_dirs(self) -> None:
+        data = paths.data_paths()
+        self.assertNotIn("methods/staging", paths.LAYOUT)
+        self.assertEqual(data.index_db.name, "experience-v2.db")
+        self.assertEqual(data.memory_file("workspace", "memory", "x-0123456789ab"),
+                         data.root / "workspaces" / "x-0123456789ab" / "memory.md")
+        self.assertEqual(data.legacy(), [])
+        (data.root / "methods" / "staging").mkdir(parents=True)
+        self.assertEqual(data.legacy(), ["methods/staging"])
 
 
 class IdentityTest(unittest.TestCase):
@@ -227,9 +345,7 @@ class IdentityTest(unittest.TestCase):
             self.assertEqual(a, b)
             self.assertEqual(a["source"], "git-remote")
             self.assertNotIn("token", json.dumps(a))
-            batch = _example("evidence-batch.claude.json")
-            batch["repo"] = a
-            self.assertEqual(contracts.schema_errors("evidence-batch", batch), [])
+            self.assertEqual(contracts.definition_errors("method.v1", "repo_identity", a), [])
 
     def test_plain_directory_uses_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

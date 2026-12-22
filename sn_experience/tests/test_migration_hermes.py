@@ -30,8 +30,7 @@ class ImporterTest(unittest.TestCase):
         temp_rule.start()
         self.addCleanup(temp_rule.stop)
         config = contracts.load_config()
-        self.config = dataclasses.replace(config, categories={
-            cid: dataclasses.replace(c, source=base / "skills" / c.entry) for cid, c in config.categories.items()})
+        self.config = dataclasses.replace(config, skills_root=base / "skills")
         # 同一远端的两个 clone，应合并成一个仓库 key
         self.clones = []
         for name in ("app", "app-copy"):
@@ -72,8 +71,9 @@ class ImporterTest(unittest.TestCase):
     def test_plan_routes_every_reference(self) -> None:
         result = importer.plan(self.config, paths.data_paths(self.config), self.home)
         rows = {Path(r["source"]).name: r for r in result["references"]}
-        self.assertEqual(rows["scoped-change-validation.md"]["target"], "git:wb-work/scoped-change-validation.md")
-        self.assertEqual(rows["safe-restart.md"]["target"], "staging:operations/safe-restart.md")
+        # D3：全局方法不再进 Git，清单目标为个人方法
+        self.assertEqual(rows["scoped-change-validation.md"]["target"], "personal:engineering/scoped-change-validation.md")
+        self.assertEqual(rows["safe-restart.md"]["target"], "personal:operations/safe-restart.md")
         self.assertEqual(rows["classification.md"]["action"], "design-doc")
         self.assertEqual(rows["settled-maintenance-and-model-budgets.md"]["action"], "design-doc")
         self.assertEqual(rows["private-host.md"]["action"], "decide")
@@ -87,39 +87,12 @@ class ImporterTest(unittest.TestCase):
         self.assertEqual(result["memory"][0]["entries"], 2)
         self.assertIn("## 合并组", importer.render_markdown(result))
 
-    def test_apply_writes_sanitized_methods_memory_and_index(self) -> None:
-        for c in self.config.categories.values():
-            if c.entry_status == "active":
-                c.source.mkdir(parents=True, exist_ok=True)
+    def test_plan_is_read_only_and_apply_is_retired(self) -> None:
         data = paths.data_paths(self.config)
-        merges = Path(self.tmp.name) / "merges"
-        merges.mkdir()
-        merged = {"sources": ["hermes-engineering/references/scoped-change-validation.md",
-                              "hermes-engineering/references/scoped-change-checks.md"],
-                  "scope": "global", "category": "engineering", "topic": "scoped-change-validation",
-                  "method": {"title": "受限修改与分层验证", "description": "d", "whenToUse": "改动后",
-                             "whenNotToUse": "全量验收", "preconditions": ["p"], "steps": ["s"], "pitfalls": ["x"],
-                             "verification": ["v"], "evidence": ["e"], "basisFiles": []}}
-        (merges / "cluster-1.json").write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
-        preview = importer.apply(self.config, data, home=self.home, merges=merges)
-        self.assertEqual(preview["status"], "preview")
+        importer.plan(self.config, data, self.home)
         self.assertFalse(data.root.exists())
-        report = importer.apply(self.config, data, home=self.home, merges=merges, allow_write=True)
-        self.assertEqual(report["status"], "complete", report["errors"])
-        git_dir = self.config.categories["engineering"].source / "references" / "methods"
-        self.assertTrue((git_dir / "scoped-change-validation.md").is_file())
-        self.assertFalse((git_dir / "scoped-change-checks.md").exists())  # 已被合并产出替代
-        private = (git_dir / "private-host.md").read_text(encoding="utf-8")
-        self.assertNotIn("git.corp.example", private)
-        self.assertIn("<内网 Git>", private)
-        self.assertIn("scoped-change-validation.md", (git_dir / "INDEX.md").read_text(encoding="utf-8"))
-        repo_methods = list((data.root / "methods" / "repos").glob("*/engineering/*.md"))
-        self.assertEqual(sorted(p.name for p in repo_methods), ["method-0.md", "method-1.md"])
-        self.assertTrue((data.root / "methods" / "staging" / "operations" / "safe-restart.md").is_file())
-        self.assertEqual(len(list((data.archive / "design-input").iterdir())), 2)
-        self.assertTrue(data.memory_file("global", "user").is_file())
-        self.assertGreater(report["documents_indexed"], 0)
-
+        self.assertFalse((self.config.skills_root).exists())
+        self.assertFalse(hasattr(importer, "apply"))  # 旧布局的导入执行已移除，补导入由 migrate-workspaces 负责
 
 if __name__ == "__main__":
     unittest.main()

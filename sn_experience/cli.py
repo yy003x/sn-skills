@@ -1,4 +1,4 @@
-"""sn-experience 命令行：契约、配置、身份，以及 snapshot/apply/recover/search 发布层。本层不调用模型。"""
+"""sn-experience 命令行：契约、配置、工作区身份，以及 snapshot/apply/recover/search 发布层。本层不调用模型。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from sn_experience import contracts, identity, index, paths, scanner
-from sn_experience.store import Store
+from sn_experience.store import Store, atomic_write
+
+GIT_FILE_MODE = 0o644  # 只用于手动命令 methods-index 生成的 INDEX.md
 
 
 def _print(payload: Any) -> None:
@@ -26,6 +28,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "data_root": str(data.root),
         "data_root_source": paths.ENV_HOME if os.environ.get(paths.ENV_HOME) else "configs/sn-experience.yaml",
         "missing_dirs": data.missing(),
+        "legacy_dirs": data.legacy(),
         "private_terms": len(scanner.load_terms(data.private_terms)),
         "schemas": sorted(contracts.SCHEMAS),
         "problems": problems,
@@ -37,13 +40,14 @@ def _cmd_categories(_args: argparse.Namespace) -> int:
     config = contracts.load_config()
     rows = []
     for category in config.categories.values():
+        home = category.home
         rows.append({
             "category": category.id,
-            "entry": category.entry,
-            "entry_status": category.entry_status,
+            "summary": category.summary,
+            "home": home,
+            "public_methods": str(config.public_method_dir(home).relative_to(contracts.REPO_ROOT)) if home else None,
+            "skills": sorted(name for name, cats in config.skills.items() if category.id in cats),
             "hermes_legacy": category.hermes_legacy,
-            "global_methods": str(paths.global_method_dir(config, category.id)),
-            "specialists": sorted(k for k, v in config.specialists.items() if v == category.id),
         })
     _print(rows)
     return 0
@@ -60,7 +64,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
 
 def _cmd_identity(args: argparse.Namespace) -> int:
-    _print(identity.resolve_repo(args.cwd))
+    _print({"workspace": identity.resolve_workspace(args.cwd), "repo": identity.git_repo(args.cwd)})
     return 0
 
 
@@ -110,10 +114,15 @@ def _cmd_recover(args: argparse.Namespace) -> int:
 
 def _cmd_search(args: argparse.Namespace) -> int:
     store = _store()
-    repo = identity.resolve_repo(args.cwd)
-    repo_key = repo["key"] if repo["source"] != "none" else None
-    _print({"repo": repo, "results": index.search(store.data.index_db, args.query, repo_key=repo_key,
-                                                   kind=args.kind, limit=args.limit)})
+    workspace = identity.resolve_workspace(args.cwd)
+    categories = None
+    if args.category or args.skill:
+        if args.skill and args.skill not in store.config.skills:
+            raise ValueError(f"未登记的 Skill：{args.skill}")
+        categories = tuple(dict.fromkeys([*args.category, *store.config.categories_for_skill(args.skill or "")]))
+    results = index.search(store.data.index_db, args.query, workspace_key=workspace["key"], kind=args.kind,
+                           categories=categories, skill=args.skill, limit=args.limit)
+    _print({"workspace": workspace, "results": results})
     return 0
 
 
@@ -130,22 +139,18 @@ def _cmd_methods_index(args: argparse.Namespace) -> int:
     from sn_experience import methods
     store = _store()
     stale = []
-    for category in store.config.categories:
-        result = methods.index_text(store.config, store.data, category)
-        if result is None:
-            continue
-        path, text = result
+    for skill in store.config.skills:
+        path, text, count = methods.index_text(store.config, skill)
         current = path.read_text(encoding="utf-8") if path.is_file() else None
-        has_methods = any(loc.scope == "global" and loc.category == category
-                          for loc in methods.iter_locations(store.config, store.data))
-        if current != text and (current is not None or has_methods):
-            stale.append(str(path.relative_to(contracts.REPO_ROOT)))
+        if current != text and (current is not None or count):
+            stale.append((path, text))
+    shown = [str(path.relative_to(store.config.skills_root.parent)) for path, _ in stale]
     if args.check:
-        _print({"status": "ok" if not stale else "stale", "stale": stale})
+        _print({"status": "ok" if not stale else "stale", "stale": shown})
         return 0 if not stale else 1
-    for category in store.config.categories:
-        store.write_index(category)
-    _print({"status": "ok", "written": stale})
+    for path, text in stale:
+        atomic_write(path, text, mode=GIT_FILE_MODE, dir_mode=0o755)
+    _print({"status": "ok", "written": shown})
     return 0
 
 
@@ -161,18 +166,8 @@ def _cmd_import_hermes(args: argparse.Namespace) -> int:
         _print(report)
         return 0 if all(r["status"] == "OK" for r in report) else 1
     store = _store()
-    if args.apply:
-        decisions = _read_json(args.decisions) if args.decisions else None
-        report = importer.apply(store.config, store.data, home=Path(args.home).expanduser(),
-                                merges=Path(args.merges) if args.merges else None, decisions=decisions,
-                                allow_write=args.allow_write)
-        if args.out:
-            Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        _print({"status": report["status"], "summary": report["summary"], "errors": report["errors"][:10],
-                "out": args.out})
-        return 0 if report["status"] in {"preview", "complete"} else 1
     if not args.plan:
-        _print({"status": "error", "errors": ["需要 --plan、--apply 或 --check"]})
+        _print({"status": "error", "errors": ["需要 --plan 或 --check"]})
         return 2
     result = importer.plan(store.config, store.data, Path(args.home).expanduser())
     if args.out:
@@ -228,17 +223,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sn-experience", description="跨 AI 工具的经验沉淀底层")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="检查配置、数据根与 schema").set_defaults(func=_cmd_doctor)
-    sub.add_parser("categories", help="列出七类经验与 wb 入口映射").set_defaults(func=_cmd_categories)
+    sub.add_parser("categories", help="列出七类经验、默认 Skill 与相关 Skill").set_defaults(func=_cmd_categories)
     init = sub.add_parser("init", help="创建用户级数据目录；无 --allow-write 时只预览")
     init.add_argument("--allow-write", action="store_true")
     init.set_defaults(func=_cmd_init)
-    ident = sub.add_parser("identity", help="解析仓库身份")
+    ident = sub.add_parser("identity", help="解析工作区身份与所在 Git 仓库")
     ident.add_argument("--cwd", default=".")
     ident.set_defaults(func=_cmd_identity)
     val = sub.add_parser("validate", help="按 schema 校验 JSON 文件（- 表示 stdin）")
     val.add_argument("--schema", required=True, choices=sorted(contracts.SCHEMAS))
     val.add_argument("--file", required=True)
-    val.add_argument("--batch", help="proposal-plan 额外与该 EvidenceBatch 做语义校验")
+    val.add_argument("--batch", help="proposal-plan 额外与该 EvidenceBatch/v2 做语义校验")
     val.set_defaults(func=_cmd_validate)
     snap = sub.add_parser("snapshot", help="输出当前记忆与方法摘要，供维护模型生成 ProposalPlan")
     snap.add_argument("--batch", required=True, help="EvidenceBatch JSON（- 表示 stdin）")
@@ -252,13 +247,16 @@ def build_parser() -> argparse.ArgumentParser:
     rec = sub.add_parser("recover", help="续行 applying / needs-sync 回执；无 --allow-write 时只预览")
     rec.add_argument("--allow-write", action="store_true")
     rec.set_defaults(func=_cmd_recover)
-    sea = sub.add_parser("search", help="检索记忆与方法（全局 + 当前仓库）")
+    sea = sub.add_parser("search", help="检索记忆、方法与会话记录（个人 + 公共 + 当前工作区）")
     sea.add_argument("--query", required=True)
-    sea.add_argument("--cwd", default=".")
-    sea.add_argument("--kind", choices=["memory", "method"])
+    sea.add_argument("--cwd", default=".", help="工作区目录（解析软链后的真实路径）")
+    sea.add_argument("--kind", choices=list(index.KINDS))
+    sea.add_argument("--category", action="append", default=[], choices=list(contracts.CATEGORIES),
+                     help="只看这些类别（可重复）")
+    sea.add_argument("--skill", help="只看与该 Skill 相关的类别，以及位于该 Skill 的公共方法")
     sea.add_argument("--limit", type=int, default=10)
     sea.set_defaults(func=_cmd_search)
-    rei = sub.add_parser("reindex", help="由 Markdown 重建检索镜像与 INDEX.md")
+    rei = sub.add_parser("reindex", help="由 Markdown 重建检索镜像（只写数据目录）")
     rei.add_argument("--allow-write", action="store_true")
     rei.set_defaults(func=_cmd_reindex)
     mi = sub.add_parser("methods-index", help="生成或检查 skills/*/references/methods/INDEX.md")
@@ -270,15 +268,11 @@ def build_parser() -> argparse.ArgumentParser:
     pro = sub.add_parser("project", help="把 skills/* 软链投影到各工具的用户级目录；无 --allow-write 时只预览")
     pro.add_argument("--allow-write", action="store_true")
     pro.set_defaults(func=_cmd_project)
-    imp = sub.add_parser("import-hermes", help="生成 pi-hermes-memory 迁移清单（只读）")
+    imp = sub.add_parser("import-hermes", help="生成 pi-hermes-memory 迁移清单（只读；导入已于第一期之前完成）")
     imp.add_argument("--plan", action="store_true", help="只生成清单，不写入")
     imp.add_argument("--check", help="校验合并/拆分产出的方法 JSON（文件或目录）")
-    imp.add_argument("--apply", action="store_true", help="按决策导入；无 --allow-write 时只预览")
-    imp.add_argument("--merges", help="合并/拆分产出目录")
-    imp.add_argument("--decisions", help="决策 JSON（缺省为 migrations.hermes.DEFAULT_DECISIONS）")
-    imp.add_argument("--allow-write", action="store_true")
     imp.add_argument("--home", default="~/.pi/agent/pi-hermes-memory")
-    imp.add_argument("--out", help="清单或导入报告 JSON 输出路径")
+    imp.add_argument("--out", help="清单 JSON 输出路径")
     imp.add_argument("--markdown", help="清单 Markdown 输出路径")
     imp.set_defaults(func=_cmd_import_hermes)
     return parser

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sn-experience/hook-event.v1",
+  "title": "HookEvent/v1",
+  "description": "数据目录 events/<host>/<session-id>.jsonl 的一行：钩子记录的原始事件摘要（写入前已做凭据脱敏）。证据与会话记录只来自这些事件，不解析工具的会话记录文件（D7）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "ts", "host", "session_id", "event", "cwd", "workspace_key", "child", "data"],
+  "properties": {
+    "schema_version": {"const": "HookEvent/v1"},
+    "ts": {"type": "string", "format": "date-time"},
+    "host": {"enum": ["pi", "claude", "codex", "opencode"]},
+    "session_id": {"type": "string", "minLength": 1, "maxLength": 200},
+    "event": {"enum": ["session-start", "user-prompt", "post-tool", "stop", "session-end"]},
+    "cwd": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "workspace_key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"},
+    "child": {"type": "boolean", "description": "子代理或子会话；只记事件，不写会话记录。"},
+    "data": {"type": "object"}
+  },
+  "allOf": [
+    {"if": {"properties": {"event": {"const": "session-start"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/session_start"}}}},
+    {"if": {"properties": {"event": {"const": "user-prompt"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/user_prompt"}}}},
+    {"if": {"properties": {"event": {"const": "post-tool"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/post_tool"}}}},
+    {"if": {"properties": {"event": {"const": "stop"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/stop"}}}},
+    {"if": {"properties": {"event": {"const": "session-end"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/session_end"}}}}
+  ],
+  "$defs": {
+    "session_start": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"source": {"type": "string", "maxLength": 40, "description": "startup / resume / clear / compact / fork 等宿主取值。"}}
+    },
+    "user_prompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "truncated", "sha256", "attestation"],
+      "properties": {
+        "text": {"type": "string", "maxLength": 8000, "description": "脱敏后的输入正文，超长截断。"},
+        "truncated": {"type": "boolean"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "规范化（NFC、空白折叠）后完整输入的哈希。"},
+        "attestation": {"enum": ["host-extension", "hook-hash", "host-log"]},
+        "source": {"type": "string", "maxLength": 40, "description": "宿主自带的输入来源标记，如 Pi 的 interactive / rpc。"},
+        "excluded": {"enum": ["sensitive", "injection", "oversize"]}
+      }
+    },
+    "post_tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "paths", "is_error"],
+      "properties": {
+        "tool": {"type": "string", "minLength": 1, "maxLength": 200},
+        "paths": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 4096}},
+        "command": {"type": ["string", "null"], "maxLength": 200, "description": "命令首行（已脱敏）。"},
+        "is_error": {"type": "boolean"},
+        "write": {"type": "boolean", "description": "是否为写类工具（改动文件计入会话记录）。"}
+      }
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"reply_head": {"type": "string", "maxLength": 300, "description": "最后一条回复的开头（已脱敏）。"}}
+    },
+    "session_end": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"reason": {"type": "string", "maxLength": 80}}
+    }
+  }
+}

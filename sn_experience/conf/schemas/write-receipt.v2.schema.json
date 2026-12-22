@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "sn-experience/write-receipt.v1",
-  "title": "WriteReceipt/v1",
-  "description": "一次提案发布的回执。正文已写但索引未同步为 needs-sync；版本不符为 conflict；恢复时按回执续行，不重新调用模型。",
+  "$id": "sn-experience/write-receipt.v2",
+  "title": "WriteReceipt/v2",
+  "description": "一次提案发布的回执。正文已写但索引未同步为 needs-sync；版本不符为 conflict；恢复时按回执续行，不重新调用模型。v2 的写入目标只在数据目录内（个人与工作区），来源以工作区 key 标识。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "id", "status", "created_at", "updated_at", "source", "units"],
   "properties": {
-    "schema_version": {"const": "WriteReceipt/v1"},
+    "schema_version": {"const": "WriteReceipt/v2"},
     "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$"},
     "status": {"enum": ["applying", "needs-sync", "conflict", "complete", "failed"]},
     "created_at": {"type": "string", "format": "date-time"},
@@ -21,14 +21,14 @@
         "host": {"enum": ["pi", "claude", "codex", "opencode", "import"]},
         "session_id": {"type": "string", "minLength": 1, "maxLength": 200},
         "cursor_to": {"type": "string", "minLength": 1, "maxLength": 200},
-        "repo_key": {"type": ["string", "null"]}
+        "workspace_key": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"}
       }
     },
     "model": {
       "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
-        "transport": {"enum": ["sn-model", "host"]},
+        "transport": {"enum": ["external-command", "host"], "description": "external-command：用户配置的外部命令（D11）；host：宿主内的模型工具调用。"},
         "model": {"type": "string", "maxLength": 200},
         "input_tokens": {"type": ["integer", "null"], "minimum": 0},
         "output_tokens": {"type": ["integer", "null"], "minimum": 0},
@@ -43,7 +43,7 @@
         "additionalProperties": false,
         "required": ["target", "status", "expected_hash"],
         "properties": {
-          "target": {"type": "string", "minLength": 1, "maxLength": 500, "description": "逻辑目标，如 memory:global:user 或 method:repo:engineering/<topic>.md。"},
+          "target": {"type": "string", "minLength": 1, "maxLength": 500, "description": "逻辑目标，如 memory:personal:user 或 method:workspace:<key>/engineering/<topic>.md。"},
           "status": {"enum": ["pending", "published", "synced", "conflict", "skipped"]},
           "expected_hash": {"type": "string", "pattern": "^(missing|[a-f0-9]{64})$"},
           "result_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},

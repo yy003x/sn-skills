@@ -2,12 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "sn-experience/method.v1",
   "title": "Method/v1",
-  "description": "一条可复用的完整方法。正文渲染为普通 Markdown reference，元数据（MethodMetadata）放在 HTML 注释中。沿用 pi-hermes-memory 的方法结构。",
+  "description": "一条可复用的完整方法。正文渲染为普通 Markdown reference，元数据（MethodMetadata）放在 HTML 注释中。沿用 pi-hermes-memory 的方法结构。第一期起只用于读取 Git 与迁移前数据中的 MethodMetadata/v1，新写入一律使用 method.v2。",
   "$defs": {
     "text": {"type": "string", "minLength": 1, "maxLength": 4000},
     "items": {"type": "array", "minItems": 1, "maxItems": 30, "items": {"$ref": "#/$defs/text"}},
     "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "category": {"enum": ["planning", "research", "engineering", "investigation", "documentation", "operations", "governance"]},
+    "repo_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "source"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,80}-[a-f0-9]{12}$"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "source": {"enum": ["git-remote", "git-common-dir", "path", "none"]},
+        "remote": {"type": ["string", "null"], "maxLength": 500}
+      }
+    },
     "method": {
       "type": "object",
       "additionalProperties": false,
@@ -42,7 +53,7 @@
         "repo": {
           "oneOf": [
             {"type": "null"},
-            {"$ref": "evidence-batch.v1#/$defs/repo_identity"}
+            {"$ref": "#/$defs/repo_identity"}
           ]
         },
         "basis": {
